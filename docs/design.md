@@ -65,23 +65,22 @@ give the same spectra, with the same calibration file and user sort plugins.
 Only the two ends are different online:
 
     offline   XIAReader (files) -> Calibrator \
-                                                -> Buffer -> Singles -> Splitter -> Trigger -> steps
+                                                -> Task::Pipeline -> histograms
     online    events from readout, calibrated /
 
-The first part can be written in OCLDAQ with what XIA2tree has now:
-`ConfigManager` calibrates one event at a time, and `Buffer` takes the result.
-From reading the code, these changes are needed in XIA2tree:
+`Task::Pipeline` is everything from time-ordering to the analysis steps. It is on
+the branch `online-sort` of XIA2tree, and XIA2tree itself uses it too. Other
+programs link to `OCL::Sort`; `docs/architecture.md` there has an example.
+Histograms can be read while they are filled, and hits do not wait for a full
+batch. Tried with the event generator and time sorter from `daq/`: every
+hit was in the spectra, which were updated during the run at 70 and at 120 000
+hits per second.
 
-1. **Show data quickly.** `BatchedQueue` passes on 1024 events at a time. At a low
-   rate they would wait for a long time. It needs a public `flush()`, and each
-   task must pass it on.
-2. **Read histograms during a run.** They can now only be read when the sort has
-   finished. A step must be able to copy or lock its histograms.
-3. **A library target** that other projects can link to without the program.
-
-All clocks start at zero in a new run, and `Buffer` drops events that are older
-than what it has passed on. So `online` must make a new set of tasks for every
-run.
+All clocks start at zero in a new run, so `online` must make a new `Pipeline` for
+every run. The 3D histograms are not used online and are switched off
+(`PipelineOptions::histograms_3d`). The rest are 11.5 GB in size. With the changed
+Histogram library (branch `lazy-memory`), only the parts that are filled take
+memory; without it, `online` needs all of it on Linux.
 
 If `online` cannot keep up, it skips data. It must then skip whole blocks of
 events, and show how much was skipped.
@@ -135,7 +134,7 @@ From its source code and simulated modules, not yet from hardware:
    hardware.**
 2. `control` with a web page to boot, change settings, and start and stop runs.
 3. Scope: ADC traces, baselines, and traces from list-mode data.
-4. `online`: the changes in XIA2tree above, then histograms in the browser.
+4. `online`: receive data, sort with XIA2tree, and show histograms in the browser.
 5. `storage` on another computer; elogNG.
 6. Check at the lab next to the current system, then retire the old programs.
 
