@@ -5,14 +5,15 @@
 // little-endian. A file always starts and ends at an event boundary.
 //
 //   byte  size  content
-//      0     8  "OCL-XIA\n"
-//      8     4  format version (1)
-//     12     4  size of the whole header in bytes; the events start here
-//     16     8  start of the run, in ns since 1970-01-01 00:00 UTC
-//     24     4  file number within the run, counted from 0
+//      0    16  the first four words of a list-mode event, see below
+//     16     8  "OCL-XIA\n"
+//     24     4  format version (1)
 //     28     4  number of modules, N
-//     32    64  run name, filled up with zero bytes
-//     96  16*N  one entry per module:
+//     32     8  start of the run, in ns since 1970-01-01 00:00 UTC
+//     40     4  file number within the run, counted from 0
+//     44     4  0
+//     48    64  run name, filled up with zero bytes
+//    112  16*N  one entry per module:
 //                 0  1  crate (the CrateID parameter)
 //                 1  1  slot
 //                 2  1  board revision (Rev F = 15, Rev H = 17)
@@ -21,6 +22,12 @@
 //                 6  2  number of channels
 //                 8  4  firmware version (0 = unknown)
 //                12  4  serial number
+//
+// The whole header looks like one list-mode event, with the rest of the header
+// as its trace. It is from crate 0, slot 0, where there can be no module, with
+// time and energy 0. Programs that do not know about the header, like XIA2tree
+// and XIAonline, ignore it like any other event from a channel without a
+// detector. The event length gives the size of the header.
 //
 // The module entries are what a program needs to understand the events: the
 // address, time and CFD bits depend on the type of module and its firmware.

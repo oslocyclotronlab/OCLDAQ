@@ -2,8 +2,11 @@
 
 ## Goals
 
-- Use version 5 of XIA's PixieSDK, for all Pixie-16 modules (Rev B to H).
+- Use version 5 of XIA's PixieSDK, for the Pixie-16 modules we have. Rev H is
+  not needed for now.
 - A web interface only, instead of the Motif and Qt programs.
+- No part of the software needs ROOT. Files are written with NoROOTo, histograms
+  are from the Histogram library, and the web interface may use JSROOT to draw.
 - Easy to run on one computer. Storage and online analysis can be moved to other
   computers on the network.
 - Integration with elogNG.
@@ -16,7 +19,7 @@
 |---|---|---|---|
 | `readout` | C++ | The only program that touches the hardware; one per crate | Command line only |
 | `storage` | C++ | Files, checksums | Not started; `readout` writes the files |
-| `online` | C++ | Today's XIAReader sort, histograms | Not started |
+| `online` | C++ | The sort from XIA2tree, live histograms | Not started |
 | `control` | Go | Web interface, run control, settings history, elogNG | Not started |
 
 One file will say where each service runs; by default everything is on
@@ -28,11 +31,23 @@ the logbook.
 ## Data files
 
 Same events as today, with a small header in front (`daq/format/run_file.h`). It
-starts with `OCL-XIA\n` and has the run name, the start time and a list of the
-modules. The list is there because the meaning of some bits depends on the type
-of module. Everything else is in `<run>.yml`: the results of the run, and all
-XIA settings as read back from the modules. The YAML file can be loaded as
-settings.
+has a magic word (`OCL-XIA\n`, at byte 16), the run name, the start time and a
+list of the modules. The list is there because the meaning of some bits depends
+on the type of module. Everything else is in `<run>.yml`: the results of the run,
+and all XIA settings as read back from the modules. The YAML file can be loaded
+as settings.
+
+The header is itself a valid list-mode event, from crate 0, slot 0, where there
+can be no module. Programs that do not know about it ignore it, like any channel
+without a detector. This matters most for XIA2tree, which steps through a file by
+event length without checking it. The only case that does not work is XIA2tree's
+option to use the header length instead (`len_header`). That option is for old
+files with shortened events, and is not needed for new files.
+
+Checked with XIA2tree (main at 813e48d, and the branch tdr-format): 600 550
+generated events, some with traces and QDC sums, in two files. All histograms
+that were compared (1D and 2D) and the tree are identical to those from the same
+events without a header.
 
 Changes from today:
 
@@ -41,15 +56,43 @@ Changes from today:
   (issue #29).
 - Existing data is never overwritten.
 
-The unpacker in XIAonline skips the header by itself, and can read the new files
-as they are. It does not know the address layout of Rev H.
+## Online and offline sorting
+
+Today XIAonline has its own, older copy of the code in XIA2tree. The two have
+drifted apart. The new `online` should use XIA2tree as a library, so that both
+give the same spectra, with the same calibration file and user sort plugins.
+
+Only the two ends are different online:
+
+    offline   XIAReader (files) -> Calibrator \
+                                                -> Buffer -> Singles -> Splitter -> Trigger -> steps
+    online    events from readout, calibrated /
+
+The first part can be written in OCLDAQ with what XIA2tree has now:
+`ConfigManager` calibrates one event at a time, and `Buffer` takes the result.
+From reading the code, these changes are needed in XIA2tree:
+
+1. **Show data quickly.** `BatchedQueue` passes on 1024 events at a time. At a low
+   rate they would wait for a long time. It needs a public `flush()`, and each
+   task must pass it on.
+2. **Read histograms during a run.** They can now only be read when the sort has
+   finished. A step must be able to copy or lock its histograms.
+3. **A library target** that other projects can link to without the program.
+
+All clocks start at zero in a new run, and `Buffer` drops events that are older
+than what it has passed on. So `online` must make a new set of tasks for every
+run.
+
+If `online` cannot keep up, it skips data. It must then skip whole blocks of
+events, and show how much was skipped.
 
 ## Time order
 
 Today a fixed number of words is held back while sorting. Now an event is held
 until every module has sent something newer (`daq/readout/time_sorter.h`). A
 module without events is waited for at most 0.2 s. Events that still come too
-late are written, and counted in the YAML file.
+late are written, and counted in the YAML file. XIA2tree relies on this order: it
+drops events that are too late.
 
 The limits, 0.1 ms and 0.2 s, are estimates. Check them on real modules: the
 number of late events should be 0.
@@ -75,27 +118,16 @@ From its source code and simulated modules, not yet from hardware:
 - **Slow offsets.** Every change of a `VOFFSET` sets all offsets in the module, at
   6 ms each: about 1.5 s to change all 16 channels of a module, and 6 s for 32.
 
-### Rev H together with older modules
-
-Rev H uses 6 bits for the channel instead of 4, and moves the slot and crate
-bits. In the same crate, two channels can then get the same address: Rev H slot 2
-channel 0 looks like Rev F slot 8 channel 0. The solution is to give the Rev H
-modules CrateID 1, 2 or 3, and the others 0. The readout refuses to start a run
-if addresses overlap.
-
 ## To check at the lab
 
 1. Boot every type of module we have, and compare `--save-settings` with the
    values in the current system.
-2. Rev H: the address layout at 500 MSPS and firmware older than 46540, and
-   whether SDK 5.3.0 supports 125 MSPS. The source code suggests it does not.
-   Ask XIA.
-3. Take a run with a pulser in several modules. Are the times equal, and is the
+2. Take a run with a pulser in several modules. Are the times equal, and is the
    number of late events 0?
-4. Record at the highest rate for an hour. Do the FIFO counters stay at 0?
-5. Convert an old `settings.set`. The SDK has a tool for it that we have not
+3. Record at the highest rate for an hour. Do the FIFO counters stay at 0?
+4. Convert an old `settings.set`. The SDK has a tool for it that we have not
    been able to test.
-6. Switch the crate off during a run. Is the data up to then saved?
+5. Switch the crate off during a run. Is the data up to then saved?
 
 ## Order of work
 
@@ -103,6 +135,21 @@ if addresses overlap.
    hardware.**
 2. `control` with a web page to boot, change settings, and start and stop runs.
 3. Scope: ADC traces, baselines, and traces from list-mode data.
-4. `online`: histograms in the browser, using today's sort.
+4. `online`: the changes in XIA2tree above, then histograms in the browser.
 5. `storage` on another computer; elogNG.
 6. Check at the lab next to the current system, then retire the old programs.
+
+## Later: Rev H
+
+Not needed for now, and not planned. The readout has basic support, tested only
+with simulated modules. If we get Rev H modules:
+
+- They use other address bits: 6 for the channel instead of 4. In a crate with
+  older modules, two channels can get the same address: Rev H slot 2 channel 0
+  looks like Rev F slot 8 channel 0. Give the Rev H modules CrateID 1, 2 or 3 and
+  the others 0. The readout refuses to start a run if addresses overlap.
+- XIA2tree and XIAonline cannot read their events. XIA2tree stops with
+  `std::out_of_range`. The module list in the file header tells which layout to
+  use.
+- Ask XIA about 125 MSPS, which SDK 5.3.0 does not seem to support, and about the
+  address layout at 500 MSPS and for firmware older than 46540.

@@ -16,10 +16,9 @@ static_assert(std::endian::native == std::endian::little, "the file format is li
 
 constexpr char magic[8] = {'O', 'C', 'L', '-', 'X', 'I', 'A', '\n'};
 constexpr uint32_t formatVersion = 1;
-constexpr size_t fixedBytes = 96;
+constexpr size_t fixedBytes = 112;
 constexpr size_t moduleBytes = 16;
 constexpr size_t nameBytes = 64;
-constexpr size_t maximumHeaderBytes = 1 << 20;
 
 template <typename T> void put(std::vector<char> &bytes, T value)
 {
@@ -46,12 +45,22 @@ std::vector<char> encodeHeader(const RunFileHeader &header)
     if (header.runName.size() >= nameBytes)
         throw std::invalid_argument("the run name '" + header.runName + "' is too long");
 
-    std::vector<char> bytes(magic, magic + sizeof(magic));
+    // The header as an event: everything after the first four words is "trace".
+    const auto words =
+        uint32_t((fixedBytes + moduleBytes * header.modules.size()) / sizeof(uint32_t));
+    const uint32_t samples = 2 * (words - minimumEventWords);
+    std::vector<char> bytes;
+    put(bytes, (words << 17) | (minimumEventWords << 12)); // address 0
+    put(bytes, uint32_t(0));                               // time
+    put(bytes, uint32_t(0));
+    put(bytes, samples << 16); // energy 0
+
+    bytes.insert(bytes.end(), magic, magic + sizeof(magic));
     put(bytes, formatVersion);
-    put(bytes, uint32_t(fixedBytes + moduleBytes * header.modules.size()));
+    put(bytes, uint32_t(header.modules.size()));
     put(bytes, header.startTimeNs);
     put(bytes, header.fileNumber);
-    put(bytes, uint32_t(header.modules.size()));
+    put(bytes, uint32_t(0));
     bytes.insert(bytes.end(), header.runName.begin(), header.runName.end());
     bytes.resize(fixedBytes, '\0');
     for (const auto &module : header.modules) {
@@ -71,24 +80,23 @@ RunFileHeader readHeader(std::istream &file)
 {
     std::vector<char> bytes(fixedBytes);
     if (!file.read(bytes.data(), std::streamsize(bytes.size())) ||
-        std::memcmp(bytes.data(), magic, sizeof(magic)) != 0)
+        std::memcmp(bytes.data() + 16, magic, sizeof(magic)) != 0)
         throw std::runtime_error("this is not an OCL-XIA data file");
-    if (const auto version = get<uint32_t>(bytes, 8); version != formatVersion)
+    if (const auto version = get<uint32_t>(bytes, 24); version != formatVersion)
         throw std::runtime_error("unknown file format version " + std::to_string(version));
 
-    const size_t size = get<uint32_t>(bytes, 12);
+    const size_t size = eventWords(get<uint32_t>(bytes, 0)) * sizeof(uint32_t);
     const size_t moduleCount = get<uint32_t>(bytes, 28);
-    if (size > maximumHeaderBytes || size < fixedBytes || size % 4 != 0 ||
-        moduleCount > (size - fixedBytes) / moduleBytes)
+    if (size < fixedBytes || moduleCount > (size - fixedBytes) / moduleBytes)
         throw std::runtime_error("the file header is damaged");
     bytes.resize(size);
     if (!file.read(bytes.data() + fixedBytes, std::streamsize(size - fixedBytes)))
         throw std::runtime_error("the file ends inside its header");
 
     RunFileHeader header;
-    header.startTimeNs = get<uint64_t>(bytes, 16);
-    header.fileNumber = get<uint32_t>(bytes, 24);
-    header.runName.assign(bytes.data() + 32, strnlen(bytes.data() + 32, nameBytes));
+    header.startTimeNs = get<uint64_t>(bytes, 32);
+    header.fileNumber = get<uint32_t>(bytes, 40);
+    header.runName.assign(bytes.data() + 48, strnlen(bytes.data() + 48, nameBytes));
     for (size_t i = 0; i < moduleCount; ++i) {
         const size_t at = fixedBytes + i * moduleBytes;
         ModuleInfo module;

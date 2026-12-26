@@ -5,6 +5,7 @@
 
 #include <doctest.h>
 
+#include <cstring>
 #include <fstream>
 #include <sstream>
 
@@ -32,8 +33,8 @@ TEST_CASE("a file header can be read back")
     header.modules = SimulatedCrate::defaultModules();
 
     const auto bytes = encodeHeader(header);
-    CHECK(bytes.size() == 96 + 4 * 16);
-    CHECK(std::string(bytes.data(), 8) == "OCL-XIA\n");
+    CHECK(bytes.size() == 112 + 4 * 16);
+    CHECK(std::string(bytes.data() + 16, 8) == "OCL-XIA\n");
 
     std::istringstream stream(std::string(bytes.begin(), bytes.end()) + "data");
     const auto copy = readHeader(stream);
@@ -50,6 +51,23 @@ TEST_CASE("a file header can be read back")
     std::string rest;
     stream >> rest;
     CHECK(rest == "data");
+}
+
+TEST_CASE("the file header looks like an event without a detector")
+{
+    // XIA2tree steps through a file by event length, without any checks, so
+    // this must hold for every number of modules.
+    std::vector<ModuleInfo> modules;
+    for (int count = 0; count <= 13; ++count) {
+        const auto bytes = encodeHeader({1, 0, "run", modules});
+        uint32_t words[4];
+        std::memcpy(words, bytes.data(), sizeof(words));
+        CHECK(isPlausibleHeader(words));
+        CHECK(eventWords(words[0]) * 4 == bytes.size());
+        CHECK(decodeAddress(words[0], revisionF) == Address{0, 0, 0});
+        CHECK(timestampTicks(words[1], words[2]) == 0);
+        modules.push_back(SimulatedCrate::defaultModules()[0]);
+    }
 }
 
 TEST_CASE("other files are refused")
