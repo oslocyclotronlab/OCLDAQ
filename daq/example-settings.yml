@@ -1,0 +1,31 @@
+# Example settings for ocldaq-readout. Times are in microseconds.
+#
+# To get a complete file with the values now in use:
+#   ocldaq-readout --settings this-file.yml --save-settings all.yml
+# The YAML file of a run has the same 'xia' section, so it can be used too.
+xia:
+  # Only needed for firmware that is not in the PixieSDK's own firmware folder.
+  # Version, revision (Rev F = 15), speed and bits must match the modules.
+  #
+  # firmware:
+  #   - version: 35921
+  #     revision: 15
+  #     adc_msps: 250
+  #     adc_bits: 16
+  #     sys: /opt/firmware/syspixie16.bin
+  #     fippi: /opt/firmware/fippixie16.bin
+  #     dsp: /opt/firmware/Pixie16DSP.ldr
+  #     var: /opt/firmware/Pixie16DSP.var
+
+  # A module or parameter that is not listed gets the default of the PixieSDK.
+  modules:
+    - slot: 2
+      parameters:
+        MODULE_CSRB: 64 # bit 6: this module starts the others. Exactly one must.
+        SLOW_FILTER_RANGE: 3
+      channels: # one value for all channels, or a list with one per channel
+        TAU: 50
+        ENERGY_RISETIME: 4.16
+        ENERGY_FLATTOP: 1.088
+        VOFFSET: -0.3 # V
+        TRIGGER_THRESHOLD: 40 # ADC units

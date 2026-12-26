@@ -1,0 +1,65 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index bd69c15..120ab32 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,7 +1,7 @@
+ cmake_minimum_required(VERSION 3.10)
+ project(Pixie-SDK)
+ 
+-if (${CMAKE_SYSTEM_NAME} MATCHES "Linux" OR ${CMAKE_SYSTEM_NAME} MATCHES "Windows")
++if (${CMAKE_SYSTEM_NAME} MATCHES "Linux|Darwin" OR ${CMAKE_SYSTEM_NAME} MATCHES "Windows")
+     message(STATUS "${CMAKE_SYSTEM_NAME} is a supported environment.")
+ else ()
+     message(FATAL_ERROR "${CMAKE_SYSTEM_NAME} is an unsupported environment!")
+diff --git a/sdk/include/pixie/mib.hpp b/sdk/include/pixie/mib.hpp
+index bf1808a..aaf7b8c 100644
+--- a/sdk/include/pixie/mib.hpp
++++ b/sdk/include/pixie/mib.hpp
+@@ -162,7 +162,7 @@ template<typename T> type get_type_t() {
+  * On gcc that support value_type any atomic type is supported while
+  * on gcc 8 only internal and double are suppored.
+  */
+-#ifdef __GNUC__
++#if defined(__GNUC__) && !defined(__APPLE__)
+ #  include <features.h>
+ #  if __GNUC_PREREQ(10,0)
+ #define ATOMIC_VALUE_TYPE_SUPPORTED 1
+diff --git a/sdk/src/pixie/fw.cpp b/sdk/src/pixie/fw.cpp
+index e498c47..37a9bea 100644
+--- a/sdk/src/pixie/fw.cpp
++++ b/sdk/src/pixie/fw.cpp
+@@ -285,7 +285,7 @@ void firmware::load() {
+          */
+         util::io::file file;
+         try {
+-            file.open(filename, file.flag::ro);
++            file.open(filename, util::io::file::flag::ro);
+             struct stat sb;
+             ::fstat(file.handle, &sb);
+             size_t size = size_t(sb.st_size);
+diff --git a/sdk/src/pixie/pixie16/db/mb-gain.cpp b/sdk/src/pixie/pixie16/db/mb-gain.cpp
+index 0a3559c..507938b 100644
+--- a/sdk/src/pixie/pixie16/db/mb-gain.cpp
++++ b/sdk/src/pixie/pixie16/db/mb-gain.cpp
+@@ -110,7 +110,7 @@ void mb_gain_driver::set_gain(mb_channel_gain& channel_gain, param::value_type v
+     lock_guard guard(lock);
+     auto& mod = channel_gain.channel_.get_module();
+     auto& board = channel_gain.channel_.board;
+-    size_t db_chan = channel_gain.channel_.offset;
++    size_t db_chan = static_cast<size_t>(channel_gain.channel_.offset.operator mib::uinteger());
+     const uint16_t latch_cur = latch.get<uint16_t>();
+     uint16_t latch_new = latch_cur;
+     latch_new |= gain_mask[0][db_chan];
+diff --git a/sdk/src/pixie16/pixie16.cpp b/sdk/src/pixie16/pixie16.cpp
+index 943b906..d7d81fb 100644
+--- a/sdk/src/pixie16/pixie16.cpp
++++ b/sdk/src/pixie16/pixie16.cpp
+@@ -2107,7 +2107,7 @@ PIXIE_EXPORT int PIXIE_API PixieSysControlSetFileValues(const char* filename,
+         }
+ 
+         xia::util::io::file file;
+-        file.open(filename, file.flag::ro);
++        file.open(filename, xia::util::io::file::flag::ro);
+         struct stat sb;
+         auto r = ::fstat(file.handle, &sb);
+         if (r != 0) {
