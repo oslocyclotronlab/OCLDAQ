@@ -1,0 +1,48 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="htmx-config" content='{"allowEval":false,"includeIndicatorStyles":false,"historyCacheSize":0,"timeout":5000}'>
+  <title>{{.Title}} · OCLDAQ</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <button type="button" class="ghost menu-toggle" data-action="toggle-nav" aria-label="Menu">☰</button>
+    <a class="brand" href="/"><span class="brand-name">OCLDAQ</span></a>
+    {{template "badge" .Status}}
+    <nav>
+      <button type="button" class="ghost sm" data-action="toggle-theme" title="Light or dark" aria-label="Light or dark">◐</button>
+    </nav>
+  </header>
+  <div class="shell">
+    <nav class="sidebar" aria-label="Pages">
+      <h2>Data taking</h2>
+      <ul class="tree"><li><a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Run</a></li></ul>
+      <h2 class="registers">Settings</h2>
+      <ul class="tree">
+        {{- $path := .Path}}
+        {{range .Status.Modules}}{{$start := printf "/settings/%d/" .Slot}}
+        <li><a href="{{$start}}input"{{if hasPrefix $path $start}} aria-current="page"{{end}}>Slot {{.Slot}} <span class="muted small">Rev {{.Revision}}, {{.ADCMsps}} MSPS</span></a></li>
+        {{- else}}<li class="muted small">&nbsp; No modules booted</li>{{end}}
+        <li><a href="/history"{{if eq .Path "/history"}} aria-current="page"{{end}}>History</a></li>
+      </ul>
+    </nav>
+    <main id="main" tabindex="-1">
+      <div id="stale" class="alert alert-error stale" role="alert" hidden>No contact with the web server. The numbers below are old.</div>
+      {{range .Alerts}}<div class="alert alert-{{.Kind}}" role="status">{{.Text}}</div>
+      {{end}}
+      {{- template "content" .}}
+    </main>
+  </div>
+</body>
+</html>{{end}}
+
+{{define "badge"}}<span class="badge run-state run-{{.State}}" hx-get="/badge" hx-trigger="every 2s" hx-swap="outerHTML">
+  {{- if eq .State "running"}}<span class="dot"></span>Running{{else if eq .State "offline"}}No contact{{else if eq .State "off"}}Not booted{{else if eq .State "booting"}}Booting{{else if eq .State "ready"}}Ready{{else if eq .State "writing"}}Writing settings{{else}}Stopping{{end -}}
+</span>{{end}}

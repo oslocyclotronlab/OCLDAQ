@@ -30,7 +30,7 @@ std::string utcTime(std::chrono::system_clock::time_point time)
 
 // The YAML file is written when the run starts, so that it exists even if the
 // program or computer fails, and again with the results when it ends.
-void writeRunFile(const std::filesystem::path &path, const std::string &name,
+void writeRunFile(const std::filesystem::path &path, const RunOptions &options,
                   const std::vector<ModuleInfo> &modules, const CrateSettings &settings,
                   const RunResult &result, const std::string &state)
 {
@@ -38,7 +38,9 @@ void writeRunFile(const std::filesystem::path &path, const std::string &name,
     out << YAML::BeginMap;
 
     out << YAML::Key << "run" << YAML::Value << YAML::BeginMap;
-    out << YAML::Key << "name" << YAML::Value << name;
+    out << YAML::Key << "name" << YAML::Value << options.name;
+    if (!options.comment.empty())
+        out << YAML::Key << "comment" << YAML::Value << options.comment;
     out << YAML::Key << "state" << YAML::Value << state;
     out << YAML::Key << "start" << YAML::Value << result.startTime;
     if (state != "running") {
@@ -165,7 +167,7 @@ RunResult takeRun(Crate &crate, const CrateSettings &settings, const RunOptions 
     header.runName = options.name;
     header.modules = modules;
     RunFileWriter writer(directory, header, options.maximumFileBytes);
-    writeRunFile(yamlPath, options.name, modules, used, result, "running");
+    writeRunFile(yamlPath, options, modules, used, result, "running");
 
     TimeSorter sorter(modules);
     FileThread files(writer);
@@ -235,7 +237,7 @@ RunResult takeRun(Crate &crate, const CrateSettings &settings, const RunOptions 
     result.bytes = writer.bytesWritten();
     result.files = writer.files();
     attempt([&] {
-        writeRunFile(yamlPath, options.name, modules, used, result,
+        writeRunFile(yamlPath, options, modules, used, result,
                      result.error.empty() ? "finished" : "failed");
     });
     return result;

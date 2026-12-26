@@ -6,6 +6,7 @@
 #include <charconv>
 #include <fstream>
 #include <initializer_list>
+#include <sstream>
 #include <stdexcept>
 
 namespace ocldaq {
@@ -108,15 +109,25 @@ CrateSettings parseCrateSettings(const YAML::Node &node)
     return settings;
 }
 
+CrateSettings readCrateSettings(const std::string &yaml)
+{
+    const YAML::Node file = YAML::Load(yaml);
+    // The settings are under 'xia:', both in a settings file and in the YAML
+    // file of a run, so a run file can be used as settings.
+    if (!file.IsMap() || !file["xia"])
+        throw std::runtime_error("there is no 'xia:' section");
+    return parseCrateSettings(file["xia"]);
+}
+
 CrateSettings loadCrateSettings(const std::string &path)
 {
+    std::ifstream file(path);
+    std::stringstream text;
+    text << file.rdbuf();
+    if (!file)
+        throw std::runtime_error(path + ": could not read the file");
     try {
-        const YAML::Node file = YAML::LoadFile(path);
-        // The settings are under 'xia:', both in a settings file and in the
-        // YAML file of a run, so a run file can be used as settings.
-        if (!file.IsMap() || !file["xia"])
-            throw std::runtime_error("there is no 'xia:' section");
-        return parseCrateSettings(file["xia"]);
+        return readCrateSettings(text.str());
     } catch (const std::exception &error) {
         throw std::runtime_error(path + ": " + error.what());
     }
@@ -166,14 +177,19 @@ void emitCrateSettings(YAML::Emitter &out, const CrateSettings &settings)
     out << YAML::EndSeq << YAML::EndMap;
 }
 
-void saveCrateSettings(const std::string &path, const CrateSettings &settings)
+std::string crateSettingsToYaml(const CrateSettings &settings)
 {
     YAML::Emitter out;
     out << YAML::BeginMap << YAML::Key << "xia" << YAML::Value;
     emitCrateSettings(out, settings);
     out << YAML::EndMap;
+    return std::string(out.c_str()) + '\n';
+}
+
+void saveCrateSettings(const std::string &path, const CrateSettings &settings)
+{
     std::ofstream file(path);
-    file << out.c_str() << '\n';
+    file << crateSettingsToYaml(settings);
     file.close();
     if (!file)
         throw std::runtime_error("could not write " + path);

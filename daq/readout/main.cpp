@@ -1,12 +1,12 @@
-// ocldaq-readout: boots a crate and takes a run.
-//
-// This is the first version of the readout. It is controlled from the command
-// line; the web interface will use the same functions later.
+// ocldaq-readout: boots a crate and takes runs, either one run from the command
+// line or, with --listen, what the web interface (ocldaq-control) asks for.
 
 #include "config/settings.h"
 #include "hardware/parameters.h"
 #include "hardware/simulated_crate.h"
+#include "readout/http_api.h"
 #include "readout/run.h"
+#include "readout/service.h"
 #ifdef OCLDAQ_WITH_PIXIESDK
 #include "hardware/pixie_crate.h"
 #endif
@@ -33,6 +33,9 @@ constexpr const char *usage = R"(Usage: ocldaq-readout [options]
   --name NAME           run name (default: sirius-yyyymmdd-HHMMSS)
   --duration SECONDS    stop after this time (default: run until Ctrl-C)
   --rate RATE           events per second from the generator (default: 10000)
+  --listen HOST:PORT    do not take a run now, but let the web interface decide.
+                        Normally 127.0.0.1:32020. There is no login, so only use
+                        another address on a network you trust.
   --help                show this text
 )";
 
@@ -44,6 +47,7 @@ struct Options {
     std::string settings;
     std::string source = "pixie";
     std::string saveSettings;
+    std::string listen;
     double rate = 10000;
     ocldaq::RunOptions run;
 };
@@ -87,6 +91,8 @@ Options parseOptions(int argc, char **argv)
             options.run.name = value();
         } else if (option == "--duration") {
             options.run.duration = std::chrono::duration<double>(positiveNumber(option, value()));
+        } else if (option == "--listen") {
+            options.listen = value();
         } else if (option == "--rate") {
             options.rate = positiveNumber(option, value());
         } else {
@@ -115,12 +121,44 @@ std::unique_ptr<ocldaq::Crate> makeCrate(const Options &options)
     throw std::invalid_argument("unknown source '" + options.source + "' (see --help)");
 }
 
+// Runs until Ctrl-C.
+int serve(const Options &options, const ocldaq::CrateSettings &settings)
+{
+    const auto colon = options.listen.rfind(':');
+    if (colon == std::string::npos)
+        throw std::invalid_argument("--listen needs HOST:PORT");
+    const auto host = options.listen.substr(0, colon);
+    const int port = int(positiveNumber("--listen", options.listen.substr(colon + 1)));
+
+    // Blocked here, and so in all threads that are started below: only sigwait
+    // gets them.
+    sigset_t signals;
+    sigemptyset(&signals);
+    sigaddset(&signals, SIGINT);
+    sigaddset(&signals, SIGTERM);
+    pthread_sigmask(SIG_BLOCK, &signals, nullptr);
+
+    ocldaq::Service service(makeCrate(options), options.run.directory);
+    const ocldaq::HttpApi api(service, host, port);
+    if (!options.settings.empty())
+        service.boot(settings);
+    std::cout << "Ready for the web interface on " << options.listen << " (Ctrl-C to quit)"
+              << std::endl;
+    int received = 0;
+    sigwait(&signals, &received);
+    std::cout << "Stopping" << std::endl;
+    return 0;
+}
+
 int run(int argc, char **argv)
 {
     const Options options = parseOptions(argc, argv);
     ocldaq::CrateSettings settings;
     if (!options.settings.empty())
         settings = ocldaq::loadCrateSettings(options.settings);
+
+    if (!options.listen.empty())
+        return serve(options, settings);
 
     const auto crate = makeCrate(options);
     std::cout << "Booting the modules..." << std::endl;

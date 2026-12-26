@@ -28,7 +28,15 @@ FetchContent_Declare(doctest
   GIT_TAG v2.4.12
   GIT_SHALLOW ON
   SOURCE_SUBDIR none) # one header; there is nothing to build
-FetchContent_MakeAvailable(doctest)
+FetchContent_Declare(httplib
+  GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
+  GIT_TAG v0.72.0
+  GIT_SHALLOW ON
+  SOURCE_SUBDIR none)
+FetchContent_Declare(json
+  URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  SOURCE_SUBDIR none)
+FetchContent_MakeAvailable(doctest httplib json)
 
 # ---- Our code ----
 
@@ -38,9 +46,12 @@ add_library(ocldaq STATIC
   hardware/parameters.cpp
   hardware/simulated_crate.cpp
   readout/file_thread.cpp
+  readout/http_api.cpp
   readout/run.cpp
+  readout/service.cpp
   readout/time_sorter.cpp)
 target_include_directories(ocldaq PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(ocldaq SYSTEM PRIVATE ${httplib_SOURCE_DIR} ${json_SOURCE_DIR}/include)
 target_compile_features(ocldaq PUBLIC cxx_std_20)
 target_compile_options(ocldaq PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
 target_link_libraries(ocldaq PUBLIC yaml-cpp::yaml-cpp Threads::Threads)
@@ -68,11 +79,13 @@ add_executable(ocldaq-tests
   tests/main.cpp
   tests/test_format.cpp
   tests/test_run.cpp
+  tests/test_service.cpp
   tests/test_settings.cpp
   tests/test_time_sorter.cpp)
-target_include_directories(ocldaq-tests PRIVATE ${doctest_SOURCE_DIR}/doctest)
+target_include_directories(ocldaq-tests PRIVATE ${doctest_SOURCE_DIR}/doctest
+  ${httplib_SOURCE_DIR} ${json_SOURCE_DIR}/include)
 target_link_libraries(ocldaq-tests PRIVATE ocldaq)
-foreach(suite format run settings time_sorter)
+foreach(suite format run service settings time_sorter)
   add_test(NAME ${suite} COMMAND ocldaq-tests --test-suite=${suite})
 endforeach()
 add_test(NAME sorting_speed COMMAND ocldaq-tests --no-skip --success
@@ -88,10 +101,20 @@ if(OCLDAQ_WITH_PIXIESDK)
       "a second crate is refused"
       "SDK errors become exceptions with an explanation"
       "parameters give the same result when they are read and written again"
+      "changing one parameter does not change the others"
       "a run can be started and stopped")
     add_test(NAME "pixie: ${name}" COMMAND ocldaq-pixie-tests "--test-case=${name}")
     # Also fails if there is no test with this name.
     set_tests_properties("pixie: ${name}" PROPERTIES
       PASS_REGULAR_EXPRESSION "1 passed [|] +0 failed")
   endforeach()
+endif()
+
+# The web interface is a Go program: see README.md. Its tests use the readout.
+find_program(GO_PROGRAM go)
+if(GO_PROGRAM)
+  add_test(NAME control COMMAND ${GO_PROGRAM} test -count=1 ./...
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/control)
+  set_tests_properties(control PROPERTIES
+    ENVIRONMENT "OCLDAQ_READOUT=$<TARGET_FILE:ocldaq-readout>")
 endif()

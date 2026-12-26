@@ -17,6 +17,7 @@ namespace ocldaq {
 
 struct RunOptions {
     std::string name; // e.g. sirius-20261226-120000
+    std::string comment; // only stored
     std::filesystem::path directory = ".";
     std::optional<std::chrono::duration<double>> duration; // empty = until stopped
     uint64_t maximumFileBytes = uint64_t(2) << 30;

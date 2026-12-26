@@ -17,10 +17,10 @@
 
 | Service | Language | Task | State |
 |---|---|---|---|
-| `readout` | C++ | The only program that touches the hardware; one per crate | Command line only |
+| `readout` | C++ | The only program that touches the hardware; one per crate | Done, without hardware |
 | `storage` | C++ | Files, checksums | Not started; `readout` writes the files |
 | `online` | C++ | The sort from XIA2tree, live histograms | Not started |
-| `control` | Go | Web interface, run control, settings history, elogNG | Not started |
+| `control` | Go | Web interface, run control, settings history, elogNG | Done, except elogNG and login |
 
 One file will say where each service runs; by default everything is on
 localhost. Data to `storage` is acknowledged, and kept on a local disk if the
@@ -78,9 +78,8 @@ hits per second.
 
 All clocks start at zero in a new run, so `online` must make a new `Pipeline` for
 every run. The 3D histograms are not used online and are switched off
-(`PipelineOptions::histograms_3d`). The rest are 11.5 GB in size. With the changed
-Histogram library (branch `lazy-memory`), only the parts that are filled take
-memory; without it, `online` needs all of it on Linux.
+(`PipelineOptions::histograms_3d`). The rest are 11.5 GB in size, but
+from Histogram v4.1.0, only the parts that are filled take memory.
 
 If `online` cannot keep up, it skips data. It must then skip whole blocks of
 events, and show how much was skipped.
@@ -117,6 +116,10 @@ From its source code and simulated modules, not yet from hardware:
 - **Slow offsets.** Every change of a `VOFFSET` sets all offsets in the module, at
   6 ms each: about 1.5 s to change all 16 channels of a module, and 6 s for 32.
 
+- **Dependent parameters.** A new trigger rise time also changes the threshold,
+  and a new filter range changes all filter lengths. When one parameter of a
+  module is changed, we write all the others back to the values they had.
+
 ## To check at the lab
 
 1. Boot every type of module we have, and compare `--save-settings` with the
@@ -127,12 +130,15 @@ From its source code and simulated modules, not yet from hardware:
 4. Convert an old `settings.set`. The SDK has a tool for it that we have not
    been able to test.
 5. Switch the crate off during a run. Is the data up to then saved?
+6. The web interface reads the counters of all modules once per second during a
+   run. Does that lower the highest rate?
 
 ## Order of work
 
 1. Readout: hardware layer, settings, files, event generator. **Done, without
    hardware.**
 2. `control` with a web page to boot, change settings, and start and stop runs.
+   **Done, without hardware.** Login is missing.
 3. Scope: ADC traces, baselines, and traces from list-mode data.
 4. `online`: receive data, sort with XIA2tree, and show histograms in the browser.
 5. `storage` on another computer; elogNG.

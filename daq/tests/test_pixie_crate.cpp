@@ -8,10 +8,12 @@
 #include "hardware/pixie_crate.h"
 #include "helpers.h"
 #include "readout/run.h"
+#include "readout/service.h"
 
 #include <doctest.h>
 
 #include <atomic>
+#include <thread>
 
 using namespace ocldaq;
 
@@ -99,6 +101,40 @@ TEST_CASE("parameters give the same result when they are read and written again"
             CHECK(values == first.modules[i].channels[name]);
         }
     }
+}
+
+TEST_CASE("changing one parameter does not change the others")
+{
+    CrateSettings settings;
+    settings.modules = {{2,
+                         {{"SLOW_FILTER_RANGE", 2}},
+                         {{"TRIGGER_RISETIME", {0.104}},
+                          {"TRIGGER_THRESHOLD", {40}},
+                          {"ENERGY_RISETIME", {2.0}},
+                          {"ENERGY_FLATTOP", {0.96}}}}};
+    const TemporaryDirectory directory;
+    Service service(std::make_unique<PixieCrate>(true), directory.path);
+    const auto isReady = [&] { return service.status().state == State::ready; };
+    service.boot(settings);
+    for (int i = 0; i < 3000 && !isReady(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    REQUIRE(isReady());
+    const auto value = [&](const char *name) {
+        return service.settings().modules[0].channels.at(name)[3];
+    };
+    CHECK(value("TRIGGER_THRESHOLD") == doctest::Approx(40).epsilon(0.01));
+    CHECK(value("ENERGY_RISETIME") == doctest::Approx(2.0).epsilon(0.02));
+
+    // The SDK alone would give a threshold of 20 here.
+    service.apply({{}, {}, {{2, {}, {{"TRIGGER_RISETIME", {0.208}}}}}});
+    CHECK(value("TRIGGER_RISETIME") == doctest::Approx(0.208));
+    CHECK(value("TRIGGER_THRESHOLD") == doctest::Approx(40).epsilon(0.01));
+
+    // And here an energy rise time of 4.
+    service.apply({{}, {}, {{2, {{"SLOW_FILTER_RANGE", 3}}, {}}}});
+    CHECK(service.settings().modules[0].parameters.at("SLOW_FILTER_RANGE") == 3);
+    CHECK(value("ENERGY_RISETIME") == doctest::Approx(2.0).epsilon(0.02));
+    CHECK(value("TRIGGER_THRESHOLD") == doctest::Approx(40).epsilon(0.01));
 }
 
 TEST_CASE("a run can be started and stopped")

@@ -1,0 +1,20 @@
+{{define "content"}}{{$canUse := eq .Status.State "ready" "off"}}
+<div class="page-head"><h1>History of the settings</h1></div>
+<p class="narrow">Every change is saved here. The newest version is used when the modules are booted. The settings used in a run are also in the YAML file of that run, which can be loaded here.</p>
+<form class="card" action="/history" method="post" enctype="multipart/form-data"><div class="card-body form-actions">
+  <label for="file"><b>Load a settings file</b></label> <input type="file" id="file" name="file" accept=".yml,.yaml" required>
+  <button type="submit"{{if not $canUse}} disabled{{end}}>Load</button>
+</div></form>
+<section><div class="table-wrap"><table class="list">
+  <thead><tr><th>Saved</th><th>Comment</th><th></th></tr></thead>
+  <tbody>
+  {{range $i, $file := .Data}}<tr>
+    <td class="nowrap">{{localTime .Time}}</td><td>{{.Comment}}{{if eq $i 0}} <span class="badge ok">newest</span>{{end}}</td>
+    <td class="num"><form class="inline" action="/history/{{.Name}}/use" method="post">
+      <a class="btn btn-sm" href="/history/{{.Name}}">Download</a>
+      {{if $i}}<button type="submit" class="sm"{{if not $canUse}} disabled{{end}}>Use</button>{{end}}
+    </form></td>
+  </tr>{{else}}<tr><td colspan="3" class="empty">Nothing saved yet</td></tr>{{end}}
+  </tbody>
+</table></div></section>
+{{end}}

@@ -53,9 +53,11 @@ struct CrateSettings {
 // These throw std::runtime_error with the file name and line if something is
 // wrong. Unknown keys are errors, so that a typing mistake is not ignored.
 CrateSettings loadCrateSettings(const std::string &path);
+CrateSettings readCrateSettings(const std::string &yaml); // from the text of a file
 CrateSettings parseCrateSettings(const YAML::Node &node);
 
 void emitCrateSettings(YAML::Emitter &out, const CrateSettings &settings);
+std::string crateSettingsToYaml(const CrateSettings &settings); // the text of a file
 void saveCrateSettings(const std::string &path, const CrateSettings &settings);
 
 // The shortest text that gives exactly the same number when it is read back.

@@ -1,0 +1,91 @@
+{{define "content"}}{{$state := .Status.State}}
+<div class="page-head"><h1>Run</h1></div>
+
+{{if eq $state "ready"}}
+<form class="card" action="/run/start" method="post"><div class="card-body form">
+  <div class="grid-2">
+    <div class="field"><label for="comment">Comment</label><input type="text" id="comment" name="comment" maxlength="500" placeholder="Beam, target, source …"></div>
+    <div class="field"><label for="name">Name</label><input type="text" id="name" name="name" maxlength="63" placeholder="From the date and time"></div>
+    <div class="field"><label for="minutes">Stop after (minutes)</label><input type="text" id="minutes" name="minutes" inputmode="decimal" placeholder="Run until stopped"></div>
+  </div>
+  <div class="form-actions"><button type="submit" class="primary">Start run</button></div>
+</div></form>
+{{else if eq $state "running"}}
+<form class="card" action="/run/stop" method="post"><div class="card-body form-actions">
+  <button type="submit" class="stop">Stop run</button><span class="muted small">The data is saved when the run stops.</span>
+</div></form>
+{{else if eq $state "off"}}
+<form class="card" action="/boot" method="post"><div class="card-body form">
+  <p>The modules must be booted before they can be used. This takes some time.
+    {{if .Data.HasSettings}}They get the newest settings in the <a href="/history">history</a>.
+    {{else}}There are no saved settings, so they get default ones. To use a settings file, load it on the <a href="/history">history page</a> first.{{end}}</p>
+  <div class="form-actions"><button type="submit" class="primary">Boot modules</button></div>
+</div></form>
+{{end}}
+
+{{template "live" .}}
+
+{{if ne $state "offline"}}
+<section>
+  <h2>Newest runs</h2>
+  <p class="muted small">In <code>{{.Status.Directory}}</code></p>
+  <div class="table-wrap"><table class="list">
+    <thead><tr><th>Name</th><th>Start</th><th>Comment</th><th class="num">Events</th><th class="num">Data</th><th>State</th></tr></thead>
+    <tbody>
+    {{range .Data.Runs}}<tr>
+      <td class="mono nowrap">{{.Name}}</td>
+      <td class="nowrap">{{if not .Start.IsZero}}{{localTime .Start}}{{end}}</td>
+      <td>{{.Comment}}{{with .Error}}<div class="small">{{.}}</div>{{end}}</td>
+      <td class="num">{{if eq .State "running" "interrupted"}}–{{else}}{{count .Events}}{{end}}</td>
+      <td class="num">{{bytes .Bytes}}</td>
+      <td><span class="badge{{if eq .State "failed" "interrupted"}} danger{{else if eq .State "running"}} ok{{end}}">{{.State}}</span></td>
+    </tr>{{else}}<tr><td colspan="6" class="empty">No runs yet</td></tr>{{end}}
+    </tbody>
+  </table></div>
+</section>
+{{if eq $state "ready"}}
+<section><details class="card"><summary class="card-body">Boot the modules again</summary><form class="card-body" action="/boot" method="post">
+  <p>Loads the firmware again, and then the newest settings. Use it if the modules do not behave.</p>
+  <button type="submit">Boot modules</button>
+</form></details></section>
+{{end}}{{end}}
+{{end}}
+
+{{define "live"}}<div id="live" hx-get="/live?state={{.Status.State}}" hx-trigger="every 1s" hx-swap="outerHTML">
+{{- with .Status}}
+{{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+{{with .Note}}<div class="alert alert-warn" role="status">{{.}}</div>{{end}}
+{{with .LastRun}}{{range .Warnings}}<div class="alert alert-warn" role="status">{{.}}</div>{{end}}{{end}}
+{{if .Run.Name}}
+<section class="card"><div class="card-body">
+  <h2>{{if eq .State "running" "stopping"}}Current run{{else}}Last run{{end}}</h2>
+  <p class="run-name">{{.Run.Name}}</p>
+  {{with .Run.Comment}}<p>{{.}}</p>{{end}}
+  <dl class="facts big">
+    <div><dt>Time</dt><dd>{{duration .Run.Seconds}}</dd></div>
+    <div><dt>Events</dt><dd>{{count .Run.Events}}</dd></div>
+    <div><dt>{{if eq .State "running"}}Events per second{{else}}Average per second{{end}}</dt><dd>{{rate .Run.EventsPerSecond}}</dd></div>
+    <div><dt>Data</dt><dd>{{bytes .Run.Bytes}}</dd></div>
+    <div><dt>Free disk space</dt><dd>{{bytes .DiskFreeBytes}}</dd></div>
+  </dl>
+</div></section>
+{{end}}
+{{if and .Run.Name .Modules}}
+<section>
+  <h2>{{if eq .State "running"}}Events per second in each channel{{else}}Average events per second in each channel{{end}}</h2>
+  <div class="table-wrap"><table class="list rates">
+    <thead>
+      <tr><th rowspan="2">Channel</th>{{range .Modules}}<th colspan="2" class="num">Slot {{.Slot}}</th>{{end}}</tr>
+      <tr>{{range .Modules}}<th class="num">In</th><th class="num">Out</th>{{end}}</tr>
+    </thead>
+    <tbody>
+    {{$modules := .Modules}}{{range $channel, $_ := rows .Modules}}<tr><td>{{$channel}}</td>
+      {{- range $modules}}{{template "rate" at .InputRates $channel}}{{template "rate" at .OutputRates $channel}}{{end}}</tr>
+    {{end}}
+    </tbody>
+  </table></div>
+</section>
+{{end}}
+{{end}}</div>{{end}}
+
+{{define "rate"}}{{if eq . nil}}<td></td>{{else}}<td class="num{{if eq . 0.0}} zero{{end}}">{{rate .}}</td>{{end}}{{end}}

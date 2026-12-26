@@ -1,0 +1,48 @@
+{{define "content"}}{{$d := .Data}}{{$ready := eq .Status.State "ready"}}
+<div class="page-head"><h1>Slot {{$d.Module.Slot}}</h1>
+  <p class="muted">Rev {{$d.Module.Revision}}, {{$d.Module.ADCMsps}} MSPS, {{$d.Module.ADCBits}} bits, serial {{$d.Module.Serial}}, firmware {{$d.Module.Firmware}}</p></div>
+<nav class="tabs" aria-label="Kinds of settings">
+  {{range $d.Tabs}}<a href="/settings/{{$d.Module.Slot}}/{{.ID}}"{{if eq .ID $d.Tab.ID}} aria-selected="true" aria-current="page"{{end}}>{{.Title}}</a>{{end}}
+</nav>
+{{if not $ready}}<div class="alert alert-warn" role="status">The settings can only be changed when the modules are ready and no run is active.</div>{{end}}
+
+<form class="settings" method="post" autocomplete="off"><fieldset{{if not $ready}} disabled{{end}}>
+<input type="hidden" name="version" value="{{$d.Version}}">
+{{if eq $d.Tab.ID "module"}}
+<div class="card"><div class="card-body form">
+  <div class="grid-2">{{range $d.Tab.Parameters}}
+    <div class="field"><label for="{{.Name}}">{{.Label}}</label><input type="text" id="{{.Name}}" name="{{pField .Name 0}}" value="{{value $d . 0}}"></div>{{end}}
+  </div>
+  <div class="field"><span class="label">Options</span><div class="checks">{{range $d.Tab.Bits}}
+    <label title="{{.Hint}}"><input type="checkbox" name="{{bField .Number 0}}"{{if ticked $d .Number 0}} checked{{end}}>{{.Label}}</label>{{end}}
+  </div></div>
+</div></div>
+{{else}}
+<div class="table-wrap"><table class="list params">
+  <thead><tr><th>Channel</th>
+    {{range $d.Tab.Bits}}<th title="{{.Hint}}">{{.Label}}</th>{{end}}
+    {{if $d.Tab.PileUp}}<th>Pile-up</th>{{end}}
+    {{range $d.Tab.Parameters}}<th title="{{.Name}}">{{.Label}}{{with .Unit}} <span class="unit">{{.}}</span>{{end}}</th>{{end}}
+  </tr></thead>
+  <tbody>
+  <tr class="all"><td title="Fills in all channels">All</td>
+    {{range $d.Tab.Bits}}<td class="tick"><input type="checkbox" data-fill="b{{.Number}}" aria-label="{{.Label}}, all channels"></td>{{end}}
+    {{if $d.Tab.PileUp}}<td><select data-fill="pileup" aria-label="Pile-up, all channels"><option value="">…</option>{{range $i, $text := choices}}<option value="{{$i}}">{{$text}}</option>{{end}}</select></td>{{end}}
+    {{range $d.Tab.Parameters}}<td><input type="text" data-fill="{{.Name}}" placeholder="…" aria-label="{{.Label}}, all channels"></td>{{end}}
+  </tr>
+  {{range $channel := $d.Channels}}<tr><td>{{$channel}}</td>
+    {{range $d.Tab.Bits}}<td class="tick"><input type="checkbox" name="{{bField .Number $channel}}" data-column="b{{.Number}}"{{if ticked $d .Number $channel}} checked{{end}} aria-label="{{.Label}}, channel {{$channel}}"></td>{{end}}
+    {{if $d.Tab.PileUp}}<td><select name="{{puField $channel}}" data-column="pileup" aria-label="Pile-up, channel {{$channel}}">{{range $i, $text := choices}}<option value="{{$i}}"{{if eq $i (pileUp $d $channel)}} selected{{end}}>{{$text}}</option>{{end}}</select></td>{{end}}
+    {{range $d.Tab.Parameters}}<td><input type="text" name="{{pField .Name $channel}}" data-column="{{.Name}}" value="{{value $d . $channel}}" aria-label="{{.Label}}, channel {{$channel}}"></td>{{end}}
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{end}}
+<div class="apply">
+  <button type="submit" class="primary">Apply</button><button type="reset">Undo</button>
+  <span class="muted small" data-changes aria-live="polite"></span>
+  {{if $d.Others}}<span class="checks small">Give this whole table to:{{range $d.Others}} <label><input type="checkbox" name="copy" value="{{.Slot}}">slot {{.Slot}}</label>{{end}}</span>{{end}}
+  <input type="text" name="comment" maxlength="200" placeholder="Comment for the history" aria-label="Comment for the history">
+</div>
+</fieldset></form>
+{{end}}
