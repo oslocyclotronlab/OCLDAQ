@@ -42,6 +42,18 @@ struct ModuleStatistics {
     uint64_t hardwareFifoOverflows = 0;
 };
 
+// Samples straight from the ADC of one channel, without a trigger.
+struct AdcTrace {
+    double step = 0; // us between samples; the XDT parameter
+    std::vector<uint16_t> samples;
+};
+
+// Baselines of the energy filter, as measured by the module between pulses.
+struct Baselines {
+    std::vector<double> times; // s since the first one
+    std::vector<double> values;
+};
+
 class HardwareError : public std::runtime_error {
 public:
     using std::runtime_error::runtime_error;
@@ -75,6 +87,24 @@ public:
     virtual size_t readFifo(int module, std::vector<uint32_t> &data) = 0;
 
     virtual ModuleStatistics statistics(int module) = 0;
+
+    // The rest is for the scope, and not possible during a run.
+
+    // One result per channel, recorded at the same time. A trace takes as long
+    // as its samples do: up to several seconds if XDT is large.
+    virtual std::vector<AdcTrace> adcTraces(int module, const std::vector<int> &channels) = 0;
+    virtual std::vector<Baselines> baselines(int module, const std::vector<int> &channels) = 0;
+
+    // A run that only fills the energy histograms in one module. Stop it with
+    // endRun(). The histograms can be read during the run and afterwards.
+    virtual void startHistogramRun(int module) = 0;
+    virtual std::vector<uint32_t> energyHistogram(int module, int channel) = 0;
+
+    // These two change parameters, so read them back afterwards.
+    // Sets VOFFSET in all channels so that the signal is at BASELINE_PERCENT.
+    virtual void adjustOffsets(int module) = 0;
+    // Sets BLCUT from the noise. Not for Rev H; neither is baselines().
+    virtual void findBaselineCut(int module, int channel) = 0;
 };
 
 } // namespace ocldaq

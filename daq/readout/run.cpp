@@ -143,7 +143,7 @@ std::string makeRunName(const std::string &prefix)
 
 RunResult takeRun(Crate &crate, const CrateSettings &settings, const RunOptions &options,
                   const std::atomic<bool> &stop,
-                  const std::function<void(const RunProgress &)> &report)
+                  const RunObservers &observers)
 {
     const auto modules = crate.modules();
     checkAddresses(modules);
@@ -199,14 +199,16 @@ RunResult takeRun(Crate &crate, const CrateSettings &settings, const RunOptions 
             const size_t words = readModules(crate, modules, sorter, buffer);
             std::vector<uint32_t> ready;
             sorter.takeReady(ready);
+            if (observers.events)
+                observers.events(ready);
             save(std::move(ready));
 
             if (Clock::now() - lastCheck >= 1s) {
                 lastCheck = Clock::now();
                 if (!crate.runActive())
                     throw HardwareError("the modules stopped by themselves");
-                if (report)
-                    report({elapsed(), sorter.events(), queuedBytes});
+                if (observers.progress)
+                    observers.progress({elapsed(), sorter.events(), queuedBytes});
             }
             if (words == 0)
                 std::this_thread::sleep_for(1ms);

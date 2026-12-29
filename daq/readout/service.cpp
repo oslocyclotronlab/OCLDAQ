@@ -1,7 +1,10 @@
 #include "readout/service.h"
 
+#include "readout/scope.h"
+
 #include <algorithm>
 #include <cctype>
+#include <numeric>
 
 namespace ocldaq {
 namespace {
@@ -74,6 +77,7 @@ const char *stateName(State state)
     case State::writing: return "writing";
     case State::running: return "running";
     case State::stopping: return "stopping";
+    case State::measuring: return "measuring";
     }
     return "unknown";
 }
@@ -277,22 +281,227 @@ void Service::stopRun()
     stopRequested = true;
 }
 
+const ModuleInfo &Service::moduleInSlot(int slot, std::optional<int> channel) const
+{
+    for (const auto &module : current.modules)
+        if (module.slot == slot) {
+            if (channel && (*channel < 0 || *channel >= module.channels))
+                throw std::invalid_argument("the module in slot " + std::to_string(slot) +
+                                            " has no channel " + std::to_string(*channel));
+            return module;
+        }
+    throw std::invalid_argument("there is no module in slot " + std::to_string(slot));
+}
+
+std::vector<int> Service::channelList(int slot, std::optional<int> channel) const
+{
+    if (channel)
+        return {*channel};
+    std::vector<int> all(size_t(moduleInSlot(slot, {}).channels));
+    std::iota(all.begin(), all.end(), 0);
+    return all;
+}
+
+// Calls action(module, channels) in the service's thread and gives the result.
+template <typename Action>
+auto Service::inQueue(const char *what, int slot, std::optional<int> channel, Action action)
+{
+    using Result = decltype(action(0, std::vector<int>{}));
+    std::promise<Result> promise;
+    auto future = promise.get_future();
+    {
+        // Checked and queued in one step: a run or boot that is asked for
+        // after this comes later in the queue.
+        const std::lock_guard lock(mutex);
+        requireReady(what);
+        const int module = moduleInSlot(slot, channel).number;
+        jobs.push([&promise, &action, module, channels = channelList(slot, channel)] {
+            try {
+                promise.set_value(action(module, channels));
+            } catch (...) {
+                promise.set_exception(std::current_exception());
+            }
+        });
+    }
+    wakeUp.notify_one();
+    return future.get();
+}
+
+std::vector<AdcTrace> Service::adcTraces(int slot, std::optional<int> channel, bool findPulse)
+{
+    return inQueue("take a trace", slot, channel, [&](int module, const std::vector<int> &channels) {
+        const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (true) {
+            auto result = crate->adcTraces(module, channels);
+            if (!findPulse || hasPulse(result.front().samples) ||
+                std::chrono::steady_clock::now() > giveUp)
+                return result;
+        }
+    });
+}
+
+std::vector<Baselines> Service::baselines(int slot, std::optional<int> channel)
+{
+    return inQueue("measure baselines", slot, channel,
+                   [&](int module, const std::vector<int> &channels) {
+                       return crate->baselines(module, channels);
+                   });
+}
+
+void Service::tune(const char *what, int slot, std::optional<int> channel,
+                   const std::function<void(int module)> &action)
+{
+    int module = 0;
+    CrateSettings old;
+    {
+        const std::lock_guard lock(mutex);
+        requireReady(what);
+        module = moduleInSlot(slot, channel).number;
+        for (const auto &settings : currentSettings.modules)
+            if (settings.slot == slot)
+                old.modules = {settings};
+        current.state = State::writing;
+        current.note.clear();
+    }
+    std::promise<void> result;
+    auto future = result.get_future();
+    enqueue([&] {
+        std::exception_ptr failure;
+        try {
+            action(module);
+        } catch (...) {
+            failure = std::current_exception();
+            try {
+                applyParameters(*crate, old); // it can have stopped halfway
+            } catch (const std::exception &) {
+                // the first error tells more
+            }
+        }
+        try {
+            readSettingsBack();
+        } catch (...) {
+            if (!failure)
+                failure = std::current_exception();
+        }
+        finish(State::ready, "");
+        if (failure)
+            result.set_exception(failure);
+        else
+            result.set_value();
+    });
+    future.get();
+}
+
+void Service::adjustOffsets(int slot)
+{
+    tune("adjust the offsets", slot, {}, [this](int module) { crate->adjustOffsets(module); });
+}
+
+void Service::findBaselineCut(int slot, int channel)
+{
+    tune("find the baseline cut", slot, channel,
+         [&](int module) { crate->findBaselineCut(module, channel); });
+}
+
+void Service::startHistograms(int slot)
+{
+    const std::lock_guard lock(mutex);
+    requireReady("measure energies");
+    const int module = moduleInSlot(slot, {}).number;
+    stopRequested = false;
+    current.state = State::measuring;
+    current.error.clear();
+    energies = {slot, 0, {}};
+    jobs.push([this, module] { histogramNow(module); });
+    wakeUp.notify_one();
+}
+
+void Service::stopHistograms()
+{
+    const std::lock_guard lock(mutex);
+    if (current.state != State::measuring)
+        throw WrongState("no energies are being measured");
+    current.state = State::stopping;
+    stopRequested = true;
+}
+
+EnergyHistograms Service::histograms() const
+{
+    const std::lock_guard lock(mutex);
+    return energies;
+}
+
+void Service::histogramNow(int module)
+{
+    using namespace std::chrono_literals;
+    using Clock = std::chrono::steady_clock;
+    std::string problem;
+    const auto attempt = [&problem](const auto &action) {
+        try {
+            action();
+        } catch (const std::exception &error) {
+            if (problem.empty())
+                problem = error.what();
+        }
+    };
+    const auto start = Clock::now();
+    const auto read = [&] {
+        std::vector<std::vector<uint32_t>> channels;
+        const auto modules = crate->modules();
+        for (int channel = 0; channel < modules.at(size_t(module)).channels; ++channel)
+            channels.push_back(crate->energyHistogram(module, channel));
+        const std::lock_guard lock(mutex);
+        energies.channels = std::move(channels);
+        energies.seconds = std::chrono::duration<double>(Clock::now() - start).count();
+    };
+    attempt([&] {
+        crate->startHistogramRun(module);
+        auto next = Clock::now();
+        while (!stopRequested) {
+            if (Clock::now() >= next) {
+                if (!crate->runActive())
+                    throw HardwareError("the module stopped by itself");
+                read();
+                next = Clock::now() + 1s;
+            }
+            std::this_thread::sleep_for(20ms);
+        }
+    });
+    attempt([&] { crate->endRun(); });
+    attempt(read);
+    finish(State::ready, problem);
+}
+
+std::optional<EventTrace> Service::eventTrace(int slot, int channel)
+{
+    int module = 0;
+    {
+        const std::lock_guard lock(mutex);
+        if (current.state != State::running && current.state != State::stopping)
+            throw WrongState("traces from events can only be shown during a run");
+        module = moduleInSlot(slot, channel).number;
+    }
+    return traces.next(module, channel);
+}
+
 void Service::takeRunNow(const RunOptions &options)
 {
     previousStatistics.clear();
     try {
-        auto result = takeRun(*crate, settings(), options, stopRequested,
-                              [this](const RunProgress &progress) {
-                                  {
-                                      const std::lock_guard lock(mutex);
-                                      const auto &old = current.progress;
-                                      current.eventsPerSecond =
-                                          double(progress.events - old.events) /
+        traces.start(crate->modules());
+        RunObservers observers;
+        observers.progress = [this](const RunProgress &progress) {
+            {
+                const std::lock_guard lock(mutex);
+                const auto &old = current.progress;
+                current.eventsPerSecond = double(progress.events - old.events) /
                                           (progress.seconds - old.seconds);
-                                      current.progress = progress;
-                                  }
-                                  updateRates();
-                              });
+                current.progress = progress;
+            }
+            updateRates();
+        };
+        observers.events = [this](std::span<const uint32_t> events) { traces.look(events); };
+        auto result = takeRun(*crate, settings(), options, stopRequested, observers);
         const std::lock_guard lock(mutex);
         current.progress = {result.seconds, result.events, result.bytes};
         current.eventsPerSecond = result.seconds > 0 ? double(result.events) / result.seconds : 0;

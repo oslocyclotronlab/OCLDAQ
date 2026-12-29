@@ -38,12 +38,20 @@ public:
     bool runActive() override;
     size_t readFifo(int module, std::vector<uint32_t> &data) override;
     ModuleStatistics statistics(int module) override;
+    std::vector<AdcTrace> adcTraces(int module, const std::vector<int> &channels) override;
+    std::vector<Baselines> baselines(int module, const std::vector<int> &channels) override;
+    void startHistogramRun(int module) override;
+    std::vector<uint32_t> energyHistogram(int module, int channel) override;
+    void adjustOffsets(int module) override;
+    void findBaselineCut(int module, int channel) override;
 
 private:
     void open();
     void registerFirmware(const CrateSettings &settings);
     void loadDefaultParameters();
     void readModuleList();
+    void prepareRun(bool together);
+    void requireBaselines(int module) const;
     void close();
 
     unsigned short allModules() const; // the module number that means "all of them"

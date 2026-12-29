@@ -10,6 +10,18 @@
 //   POST /api/run/start      {"name", "comment", "seconds"} (all optional)
 //   POST /api/run/stop       {}
 //   GET  /api/runs           the newest runs on the disk
+//   GET  /api/scope/adc?slot=2&channel=0        samples from the ADC, not during a run.
+//                            Add &pulse=1 to wait up to 2 s for a pulse
+//   GET  /api/scope/baselines?slot=2&channel=0  the same for baselines
+//   GET  /api/scope/energy?slot=2&channel=0     newest energy histogram
+//   GET  /api/scope/overview?slot=2&kind=adc    all channels, as small versions for
+//                            small plots; kind is adc, baselines or energy
+//   GET  /api/scope/event?slot=2&channel=0      newest trace in the data of the run.
+//                            "samples" is empty if there is no new one: ask again
+//   POST /api/scope/energy/start   {"slot"}: fills energy histograms in one module
+//   POST /api/scope/energy/stop    {}
+//   POST /api/scope/offsets        {"slot"}: the module adjusts its offsets
+//   POST /api/scope/baseline-cut   {"slot", "channel"}: the module finds the cut
 //
 // There is no login: only let other computers reach it on a network you trust.
 #pragma once

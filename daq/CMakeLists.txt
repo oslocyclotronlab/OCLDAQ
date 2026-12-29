@@ -48,8 +48,10 @@ add_library(ocldaq STATIC
   readout/file_thread.cpp
   readout/http_api.cpp
   readout/run.cpp
+  readout/scope.cpp
   readout/service.cpp
-  readout/time_sorter.cpp)
+  readout/time_sorter.cpp
+  readout/trace_monitor.cpp)
 target_include_directories(ocldaq PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(ocldaq SYSTEM PRIVATE ${httplib_SOURCE_DIR} ${json_SOURCE_DIR}/include)
 target_compile_features(ocldaq PUBLIC cxx_std_20)
@@ -79,13 +81,15 @@ add_executable(ocldaq-tests
   tests/main.cpp
   tests/test_format.cpp
   tests/test_run.cpp
+  tests/test_scope.cpp
   tests/test_service.cpp
   tests/test_settings.cpp
-  tests/test_time_sorter.cpp)
+  tests/test_time_sorter.cpp
+  tests/test_trace_monitor.cpp)
 target_include_directories(ocldaq-tests PRIVATE ${doctest_SOURCE_DIR}/doctest
   ${httplib_SOURCE_DIR} ${json_SOURCE_DIR}/include)
 target_link_libraries(ocldaq-tests PRIVATE ocldaq)
-foreach(suite format run service settings time_sorter)
+foreach(suite format run scope service settings time_sorter trace_monitor)
   add_test(NAME ${suite} COMMAND ocldaq-tests --test-suite=${suite})
 endforeach()
 add_test(NAME sorting_speed COMMAND ocldaq-tests --no-skip --success
@@ -102,12 +106,20 @@ if(OCLDAQ_WITH_PIXIESDK)
       "SDK errors become exceptions with an explanation"
       "parameters give the same result when they are read and written again"
       "changing one parameter does not change the others"
-      "a run can be started and stopped")
+      "a run can be started and stopped"
+      "traces and baselines can be read"
+      "energy histograms and tuning")
     add_test(NAME "pixie: ${name}" COMMAND ocldaq-pixie-tests "--test-case=${name}")
     # Also fails if there is no test with this name.
     set_tests_properties("pixie: ${name}" PROPERTIES
       PASS_REGULAR_EXPRESSION "1 passed [|] +0 failed")
   endforeach()
+endif()
+
+find_program(NODE_PROGRAM node) # only for this test
+if(NODE_PROGRAM)
+  add_test(NAME analysis COMMAND ${NODE_PROGRAM} --test analysis_test.js
+           WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/control)
 endif()
 
 # The web interface is a Go program: see README.md. Its tests use the readout.

@@ -95,6 +95,47 @@ drops events that are too late.
 The limits, 0.1 ms and 0.2 s, are estimates. Check them on real modules: the
 number of late events should be 0.
 
+## Scope
+
+A page for one channel, or for all channels of a module as small plots:
+
+- **ADC:** 8192 samples without a trigger, for setting offset and polarity. The
+  step between samples (`XDT`) is at least 60 ns, or 80 ns in 250 MSPS modules,
+  so fast pulses are not shown correctly. Can wait for a trace with a pulse.
+- **Events:** traces from the data of the present run, with all samples. The
+  readout looks for them in the sorted data, but only while somebody watches
+  (`daq/readout/trace_monitor.h`). The channel must record traces. Not available
+  for all channels at once.
+- **Energies:** the histograms in the memory of one module, filled without saving
+  data. The state is then `measuring`, and no run can be started.
+- **Baselines:** 3640 values from the energy filter at a time, against time or
+  collected in a histogram.
+
+ADC traces and baselines need a control task in the module, so they are refused
+during a run. They are queued like everything else that uses the crate, but do
+not change its state. If a run is started in the meantime, it waits for them.
+
+The tools of QtScope, calculated in the browser (`daq/control/static/analysis.js`):
+
+- **Analyze:** the trigger filter, CFD and energy filter, calculated from an ADC
+  or event trace. The filters can be changed without writing to the module, and
+  then be used in the channel. Lengths are rounded to whole samples. Both filters
+  are shown in ADC units: the trigger filter is an average, so that it can be
+  compared to `TRIGGER_THRESHOLD`, and the flat top of the energy filter is the
+  height of the pulse. The energy filter is from H. Tan et al., IEEE Trans. Nucl.
+  Sci. 51 (2004) 1541. In 500 MSPS modules the CFD is fixed in the firmware, and
+  is not what is shown.
+- **Fits:** exponential decay, and a Gaussian alone, on a line or on a parabola.
+  Histograms are fitted with the Poisson likelihood. For traces, the errors come
+  from the spread around the curve. A fitted decay time can be tried in the
+  energy filter.
+- **Automatic settings:** offsets of a module, and the baseline cut of a channel,
+  found by the SDK. They are saved in the settings history.
+- Log scale, and saving as a picture or CSV.
+
+Not made: the decay time finder of the SDK (the fit does this), and showing traces
+from old files.
+
 ## What we learned about PixieSDK 5.3.0
 
 From its source code and simulated modules, not yet from hardware:
@@ -120,6 +161,14 @@ From its source code and simulated modules, not yet from hardware:
   and a new filter range changes all filter lengths. When one parameter of a
   module is changed, we write all the others back to the values they had.
 
+- **Baselines.** `Pixie16ReadSglChanBaselines` does not check the length asked
+  for; more than 3640 reads outside its memory. Rev H is not supported.
+- **Baseline cut finder.** If `Pixie16BLcutFinder` fails, it writes the old cut to
+  `Log2Bweight` instead of `BLcut`. Write our settings again after an error.
+- **Run length.** The SDK sets `HOST_RT_PRESET`, after which a module stops by
+  itself, to 10 s by default. We write 99999 s before every run, like the current
+  system. A run can then be at most 27 hours.
+
 ## To check at the lab
 
 1. Boot every type of module we have, and compare `--save-settings` with the
@@ -132,6 +181,14 @@ From its source code and simulated modules, not yet from hardware:
 5. Switch the crate off during a run. Is the data up to then saved?
 6. The web interface reads the counters of all modules once per second during a
    run. Does that lower the highest rate?
+7. Take ADC traces and baselines, also after a run: `SYNCH_WAIT` is then still 1.
+   Compare them with an oscilloscope, and check that the next run is normal.
+8. Watch event traces during a run at the highest rate. Does it lower the rate?
+9. Compare the analysis with QtScope for the same channel, and the height from the
+   energy filter with the energies from the module.
+10. Try the automatic offsets and baseline cut. Measure energies, and check that
+    the next run is normal.
+11. Take a run much longer than 10 s, because of `HOST_RT_PRESET`.
 
 ## Order of work
 
@@ -139,7 +196,8 @@ From its source code and simulated modules, not yet from hardware:
    hardware.**
 2. `control` with a web page to boot, change settings, and start and stop runs.
    **Done, without hardware.** Login is missing.
-3. Scope: ADC traces, baselines, and traces from list-mode data.
+3. Scope: ADC traces, energies, baselines, traces from list-mode data, and the tools
+   of QtScope. **Done, without hardware.**
 4. `online`: receive data, sort with XIA2tree, and show histograms in the browser.
 5. `storage` on another computer; elogNG.
 6. Check at the lab next to the current system, then retire the old programs.

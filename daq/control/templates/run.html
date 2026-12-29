@@ -14,6 +14,8 @@
 <form class="card" action="/run/stop" method="post"><div class="card-body form-actions">
   <button type="submit" class="stop">Stop run</button><span class="muted small">The data is saved when the run stops.</span>
 </div></form>
+{{else if eq $state "measuring"}}
+<div class="card"><p class="card-body">Energies are being measured with the <a href="/scope">scope</a>. Stop that there to start a run.</p></div>
 {{else if eq $state "off"}}
 <form class="card" action="/boot" method="post"><div class="card-body form">
   <p>The modules must be booted before they can be used. This takes some time.

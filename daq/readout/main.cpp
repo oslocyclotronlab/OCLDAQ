@@ -191,12 +191,12 @@ int run(int argc, char **argv)
     std::signal(SIGTERM, requestStop);
     std::cout << "Run " << options.run.name << " (Ctrl-C to stop)" << std::endl;
     const auto result = ocldaq::takeRun(
-        *crate, settings, options.run, stopRequested, [](const ocldaq::RunProgress &progress) {
+        *crate, settings, options.run, stopRequested, {.progress = [](const ocldaq::RunProgress &progress) {
             std::printf("\r%8.0f s  %12llu events  %10.1f MB", progress.seconds,
                         static_cast<unsigned long long>(progress.events),
                         double(progress.bytes) / 1e6);
             std::fflush(stdout);
-        });
+        }, .events = {}});
 
     std::cout << "\nStopped after " << result.seconds << " s: " << result.events << " events, "
               << double(result.bytes) / 1e6 << " MB in " << result.files.size() << " file(s)\n";

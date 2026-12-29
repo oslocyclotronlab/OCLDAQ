@@ -23,7 +23,8 @@
   <div class="shell">
     <nav class="sidebar" aria-label="Pages">
       <h2>Data taking</h2>
-      <ul class="tree"><li><a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Run</a></li></ul>
+      <ul class="tree"><li><a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Run</a></li>
+        <li><a href="/scope"{{if hasPrefix .Path "/scope"}} aria-current="page"{{end}}>Scope</a></li></ul>
       <h2 class="registers">Settings</h2>
       <ul class="tree">
         {{- $path := .Path}}
@@ -44,5 +45,5 @@
 </html>{{end}}
 
 {{define "badge"}}<span class="badge run-state run-{{.State}}" hx-get="/badge" hx-trigger="every 2s" hx-swap="outerHTML">
-  {{- if eq .State "running"}}<span class="dot"></span>Running{{else if eq .State "offline"}}No contact{{else if eq .State "off"}}Not booted{{else if eq .State "booting"}}Booting{{else if eq .State "ready"}}Ready{{else if eq .State "writing"}}Writing settings{{else}}Stopping{{end -}}
+  {{- if eq .State "running"}}<span class="dot"></span>Running{{else if eq .State "offline"}}No contact{{else if eq .State "off"}}Not booted{{else if eq .State "booting"}}Booting{{else if eq .State "ready"}}Ready{{else if eq .State "writing"}}Writing settings{{else if eq .State "measuring"}}Measuring energies{{else}}Stopping{{end -}}
 </span>{{end}}

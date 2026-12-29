@@ -1,5 +1,6 @@
 #include "readout/http_api.h"
 
+#include "readout/scope.h"
 #include "readout/service.h"
 
 #include <httplib.h>
@@ -7,6 +8,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <thread>
 
@@ -231,6 +233,87 @@ HttpApi::HttpApi(Service &service, const std::string &host, int port)
         // old and a change based on it is refused.
         const auto version = service.status().settingsVersion;
         return json{{"version", version}, {"modules", toJson(service.settings().modules)}};
+    });
+    const auto number = [](const Request &request, const char *name) {
+        const std::string text = request.get_param_value(name);
+        if (text.empty() || text.size() > 3 ||
+            !std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isdigit(c); }))
+            throw std::invalid_argument(std::string(name) + " must be a number");
+        return std::stoi(text);
+    };
+    // `action` gets the slot, the channel and the request.
+    const auto scope = [&](const char *path, auto action) {
+        server.Get(path, [action, number](const Request &request, Response &response) {
+            const json answer =
+                action(number(request, "slot"), number(request, "channel"), request);
+            response.set_content(answer.dump(), "application/json");
+        });
+    };
+    scope("/api/scope/adc", [&service](int slot, int channel, const Request &request) {
+        const bool findPulse = request.get_param_value("pulse") == "1";
+        const auto trace = service.adcTraces(slot, channel, findPulse).front();
+        return json{{"step_us", trace.step},
+                    {"samples", trace.samples},
+                    {"pulse", hasPulse(trace.samples)}};
+    });
+    scope("/api/scope/baselines", [&service](int slot, int channel, const Request &) {
+        const auto baselines = service.baselines(slot, channel).front();
+        return json{{"times_s", baselines.times}, {"samples", baselines.values}};
+    });
+    scope("/api/scope/event", [&service](int slot, int channel, const Request &) {
+        const auto trace = service.eventTrace(slot, channel).value_or(EventTrace{});
+        return json{{"step_us", trace.step},          {"samples", trace.samples},
+                    {"seconds", trace.seconds},       {"energy", trace.energy},
+                    {"pile_up", trace.pileUp},        {"out_of_range", trace.outOfRange}};
+    });
+    scope("/api/scope/energy", [&service](int slot, int channel, const Request &) {
+        const auto energies = service.histograms();
+        json answer = {{"seconds", energies.seconds}, {"samples", json::array()}};
+        // Empty if this module has not measured, or not yet.
+        if (energies.slot == slot && size_t(channel) < energies.channels.size())
+            answer["samples"] = energies.channels[size_t(channel)];
+        return answer;
+    });
+    server.Get("/api/scope/overview", [&service, number](const Request &request,
+                                                         Response &response) {
+        constexpr size_t plotWidth = 300;
+        const int slot = number(request, "slot");
+        const std::string kind = request.get_param_value("kind");
+        json channels = json::array();
+        if (kind == "adc") {
+            for (const auto &trace : service.adcTraces(slot, {}))
+                channels.push_back({{"step_us", trace.step * double(trace.samples.size()) /
+                                                    double(2 * plotWidth)},
+                                    {"samples", envelope(trace.samples, plotWidth)}});
+        } else if (kind == "baselines") {
+            for (const auto &baselines : service.baselines(slot, {}))
+                channels.push_back({{"samples", baselines.values}});
+        } else if (kind == "energy") {
+            const auto energies = service.histograms();
+            if (energies.slot == slot)
+                for (const auto &histogram : energies.channels)
+                    channels.push_back({{"bin", double(histogram.size()) / 512},
+                                        {"samples", rebin(histogram, 512)}});
+        } else {
+            throw std::invalid_argument("kind must be adc, baselines or energy");
+        }
+        response.set_content(json{{"channels", channels}}.dump(), "application/json");
+    });
+    post("/api/scope/energy/start", [&service](const json &request) {
+        service.startHistograms(request.at("slot").get<int>());
+        return json::object();
+    });
+    post("/api/scope/energy/stop", [&service](const json &) {
+        service.stopHistograms();
+        return json::object();
+    });
+    post("/api/scope/offsets", [&service](const json &request) {
+        service.adjustOffsets(request.at("slot").get<int>());
+        return json::object();
+    });
+    post("/api/scope/baseline-cut", [&service](const json &request) {
+        service.findBaselineCut(request.at("slot").get<int>(), request.at("channel").get<int>());
+        return json::object();
     });
     server.Get("/api/settings.yml", [&service](const Request &, Response &response) {
         response.set_content(crateSettingsToYaml(service.settings()), "application/yaml");

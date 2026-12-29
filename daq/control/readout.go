@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -99,10 +100,6 @@ func (r *Readout) do(ctx context.Context, method, path string, request any) ([]b
 			return nil, err
 		}
 		body = bytes.NewReader(data)
-	} else {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
 	}
 	req, err := http.NewRequestWithContext(ctx, method, r.address+path, body)
 	if err != nil {
@@ -128,7 +125,14 @@ func (r *Readout) do(ctx context.Context, method, path string, request any) ([]b
 	return data, nil
 }
 
+// quick is for requests that do not wait for the modules.
+func quick(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, 3*time.Second)
+}
+
 func (r *Readout) get(ctx context.Context, path string, result any) error {
+	ctx, cancel := quick(ctx)
+	defer cancel()
 	data, err := r.do(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return err
@@ -164,8 +168,36 @@ func (r *Readout) Settings(ctx context.Context) (settings Settings, err error) {
 
 // SettingsFile gives the settings as the text of a settings file.
 func (r *Readout) SettingsFile(ctx context.Context) (string, error) {
+	ctx, cancel := quick(ctx)
+	defer cancel()
 	data, err := r.do(ctx, http.MethodGet, "/api/settings.yml", nil)
 	return string(data), err
+}
+
+// Scope gives a measurement as JSON. It can take several seconds.
+func (r *Readout) Scope(ctx context.Context, what string, query url.Values) ([]byte, error) {
+	return r.do(ctx, http.MethodGet, "/api/scope/"+what+"?"+query.Encode(), nil)
+}
+
+// StartHistograms lets one module fill its energy histograms.
+func (r *Readout) StartHistograms(ctx context.Context, slot int) error {
+	_, err := r.do(ctx, http.MethodPost, "/api/scope/energy/start", map[string]int{"slot": slot})
+	return err
+}
+
+func (r *Readout) StopHistograms(ctx context.Context) error {
+	_, err := r.do(ctx, http.MethodPost, "/api/scope/energy/stop", struct{}{})
+	return err
+}
+
+func (r *Readout) AdjustOffsets(ctx context.Context, slot int) error {
+	_, err := r.do(ctx, http.MethodPost, "/api/scope/offsets", map[string]int{"slot": slot})
+	return err
+}
+
+func (r *Readout) FindBaselineCut(ctx context.Context, slot, channel int) error {
+	_, err := r.do(ctx, http.MethodPost, "/api/scope/baseline-cut", map[string]int{"slot": slot, "channel": channel})
+	return err
 }
 
 func (r *Readout) apply(ctx context.Context, request any) ([]ParameterChange, error) {

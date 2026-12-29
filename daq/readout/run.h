@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,14 @@ struct RunResult {
 // "sirius-yyyymmdd-HHMMSS", in local time.
 std::string makeRunName(const std::string &prefix);
 
+// Called while the run is active.
+struct RunObservers {
+    std::function<void(const RunProgress &)> progress; // once per second
+    // All data that is saved, as whole events in time order. Must be fast, and
+    // must not throw: it is called between reading and writing.
+    std::function<void(std::span<const uint32_t>)> events;
+};
+
 // Runs until `stop` becomes true or the time is up. The files are written to
 // <directory>/<name>/, together with <name>.yml, which has all settings.
 //
@@ -52,6 +61,6 @@ std::string makeRunName(const std::string &prefix);
 // and the reason is in RunResult::error.
 RunResult takeRun(Crate &crate, const CrateSettings &settings, const RunOptions &options,
                   const std::atomic<bool> &stop,
-                  const std::function<void(const RunProgress &)> &report = {});
+                  const RunObservers &observers = {});
 
 } // namespace ocldaq

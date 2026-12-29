@@ -1,0 +1,102 @@
+{{define "content"}}{{$d := .Data}}{{$slot := $d.Module.Slot}}{{$ready := eq .Status.State "ready"}}{{$measuring := eq .Status.State "measuring"}}{{$kind := $d.Kind.ID}}
+<div class="page-head"><h1>Slot {{$slot}} {{if $d.All}}all channels{{else}}channel {{$d.Channel}}{{end}}</h1>
+  <p class="muted">Rev {{$d.Module.Revision}}, {{$d.Module.ADCMsps}} MSPS, {{$d.Module.ADCBits}} bits</p></div>
+<nav class="tabs" aria-label="What to show">
+  {{range $d.Kinds}}<a href="/scope/{{$slot}}/{{if and $d.All (ne .ID "event")}}all{{else}}{{$d.Channel}}{{end}}/{{.ID}}"{{if eq .ID $kind}} aria-selected="true" aria-current="page"{{end}}>{{.Title}}</a>{{end}}
+</nav>
+<nav class="pick" aria-label="Slot"><span class="label">Slot</span>
+  {{range $d.Modules}}<a class="btn sm" href="/scope/{{.Slot}}/{{if $d.All}}all{{else}}0{{end}}/{{$kind}}"{{if eq .Slot $slot}} aria-current="true"{{end}}>{{.Slot}}</a>{{end}}</nav>
+<nav class="pick" aria-label="Channel"><span class="label">Channel</span>
+  {{if ne $kind "event"}}<a class="btn sm" href="/scope/{{$slot}}/all/{{$kind}}"{{if $d.All}} aria-current="true"{{end}}>All</a>{{end}}
+  {{range $d.Channels}}<a class="btn sm" href="/scope/{{$slot}}/{{.}}/{{$kind}}"{{if and (not $d.All) (eq . $d.Channel)}} aria-current="true"{{end}}>{{.}}</a>{{end}}</nav>
+{{with $d.Problem}}<div class="alert alert-warn" role="status">{{.}} <a href="/settings/{{$slot}}/{{$d.ProblemTab}}">Settings</a></div>{{end}}
+{{$here := printf "/scope/%d/%s/%s" $slot $d.ChannelName $kind}}
+
+{{if eq $kind "energy"}}<div class="pick">
+  {{if $measuring}}<form action="{{$here}}/stop" method="post"><button type="submit" class="stop">Stop measuring</button></form><span class="muted small">No runs can be taken before this is stopped.</span>
+  {{else}}<form action="{{$here}}/start" method="post"><button type="submit" class="primary"{{if not $ready}} disabled{{end}}>Measure energies in slot {{$slot}}</button></form><span class="muted small">Starts from zero. No data is saved.</span>{{end}}
+</div>{{end}}
+
+{{if $d.All}}
+<section class="card" id="overview" data-kind="{{$kind}}" data-live="{{if and $measuring (eq $kind "energy")}}yes{{end}}" data-url="{{$here}}/data"><div class="card-body">
+  <div class="scope-tools">
+    <button type="button" data-scope="single">Single</button>
+    <button type="button" data-scope="continuous" aria-pressed="false">Continuous</button>
+    {{if ne $kind "adc"}}<label class="small"><input type="checkbox" data-scope="log"> Log scale</label>{{end}}
+    {{if eq $kind "adc"}}<form action="{{$here}}/offsets" method="post"><button type="submit"{{if not $ready}} disabled{{end}}>Adjust offsets in slot {{$slot}}</button></form>{{end}}
+  </div>
+  <p class="scope-message small" role="status">&nbsp;</p>
+  <div class="small-plots">{{range $d.Channels}}
+    <a href="/scope/{{$slot}}/{{.}}/{{$kind}}"><span><b>{{.}}</b> <span class="muted small" data-value="{{.}}"></span></span><canvas aria-hidden="true"></canvas></a>{{end}}
+  </div>
+  <p class="muted small">{{$d.Kind.Hint}} Every plot has its own scale.</p>
+</div></section>
+{{else}}
+<section class="card" id="scope" data-kind="{{$kind}}" data-maximum="{{$d.Maximum}}" data-file="slot{{$slot}}-channel{{$d.Channel}}-{{$kind}}"
+  data-live="{{if and $measuring (eq $kind "energy")}}yes{{end}}" data-url="{{$here}}/data"><div class="card-body">
+  <div class="scope-tools">
+    <button type="button"{{if ne $kind "energy"}} class="primary"{{end}} data-scope="single">Single</button>
+    <button type="button" data-scope="continuous" aria-pressed="false">Continuous</button>
+    <button type="button" data-scope="whole" disabled>Zoom out</button>
+    {{if $d.IsTrace}}<label class="small"><input type="checkbox" data-scope="analyze"> <b>Analyze</b></label>{{end}}
+    {{if eq $kind "adc"}}<label class="small" title="Takes new traces until there is a pulse, for up to 2 s"><input type="checkbox" data-scope="pulse" checked autocomplete="off"> Wait for a pulse</label>{{end}}
+    {{if $d.IsTrace}}<label class="small"><input type="checkbox" data-scope="range"> Full ADC range</label>{{end}}
+    {{if eq $kind "baselines"}}<label class="small"><input type="checkbox" data-scope="histogram"> Histogram</label>
+    <button type="button" class="ghost" data-scope="reset" title="Empties the histogram">Start again</button>{{end}}
+    <label class="small"><input type="checkbox" data-scope="log"> Log scale</label>
+    <button type="button" class="ghost" data-scope="csv" disabled>Save as CSV</button>
+    <button type="button" class="ghost" data-scope="picture" disabled>Save picture</button>
+  </div>
+  <p class="scope-message small" role="status">&nbsp;</p>
+  <canvas data-scope="main" role="img" aria-label="Nothing yet"></canvas>
+  {{if $d.IsTrace}}<div class="analysis" hidden>
+    <p class="legend small"><span class="key key-1"></span>Trigger filter <span class="key key-2"></span>CFD <span class="muted">· dotted lines are triggers</span></p>
+    <canvas class="low" data-scope="timing" role="img" aria-label="Trigger filter and CFD"></canvas>
+    <canvas class="low" data-scope="energy" role="img" aria-label="Energy filter"></canvas>
+    <p class="analysis-message small" role="status"></p>
+  </div>{{end}}
+  <dl class="facts"></dl>
+  <p class="muted small">{{$d.Kind.Hint}} Drag across a plot to zoom in.
+    {{- if eq $kind "adc"}} The time between samples is “Scope step” in the <a href="/settings/{{$slot}}/traces">trace settings</a>.{{end}}</p>
+
+  {{if $d.IsTrace}}<form class="filters analysis" action="{{$here}}/filters" method="post" autocomplete="off" hidden>
+    <h2>Filters</h2>
+    <p class="muted small">Change these to see what happens to the trace above. Nothing is written to the module before you press the button.
+      {{- if eq $d.Module.ADCMsps 500}} In 500 MSPS modules, the CFD delay and scale are fixed, and these are not used.{{end}}</p>
+    <input type="hidden" name="version" value="{{$d.Version}}">
+    <div class="filter-fields">{{range $d.Filters}}
+      <label>{{.Label}}{{with .Unit}} <span class="muted">{{.}}</span>{{end}}<input type="text" name="{{pField .Name $d.Channel}}" data-name="{{.Name}}" value="{{filterValue $d .}}"></label>{{end}}
+    </div>
+    <div class="form-actions"><button type="submit"{{if not $ready}} disabled{{end}}>Use in channel {{$d.Channel}}</button><button type="reset" class="ghost">Back to the values in the module</button></div>
+  </form>{{end}}
+
+  <div class="fit">
+    <h2>Fit</h2>
+    <p class="muted small">Fits the visible part of the {{if $d.IsTrace}}trace{{else}}plot{{end}}, so zoom in first.</p>
+    <div class="scope-tools">
+      <select aria-label="Function"><option value="exponential">Exponential decay</option><option value="gauss">Gaussian</option><option value="gauss1">Gaussian + straight line</option><option value="gauss2">Gaussian + parabola</option></select>
+      <button type="button" data-scope="fit" disabled>Fit</button>
+      <button type="button" class="ghost" data-scope="clear" disabled>Clear</button>
+      {{if $d.IsTrace}}<button type="button" data-scope="use-decay" hidden>Try this decay time in the filters</button>{{end}}
+    </div>
+    <p class="formula muted small"></p>
+    <details><summary class="small">Range and start values</summary>
+      <div class="scope-tools"><label>From <input type="text" name="from" placeholder="auto"></label><label>To <input type="text" name="to" placeholder="auto"></label></div>
+      <div class="scope-tools starts"></div></details>
+    <p class="fit-message error small" role="status"></p>
+    <ul class="results small"></ul>
+  </div>
+
+  {{if or (eq $kind "adc") (eq $kind "baselines")}}<div class="automatic">
+    <h2>Automatic settings</h2>
+    {{if eq $kind "adc"}}<form action="{{$here}}/offsets" method="post"><button type="submit"{{if not $ready}} disabled{{end}}>Adjust offsets in slot {{$slot}}</button>
+      <span class="muted small">In all channels, so that the signal without pulses is at the “Baseline” percentage in the <a href="/settings/{{$slot}}/energy">energy settings</a>.</span></form>
+    {{else}}<form action="{{$here}}/baseline-cut" method="post"><button type="submit"{{if not $ready}} disabled{{end}}>Find the baseline cut for channel {{$d.Channel}}</button>
+      <span class="muted small">From the noise of the baselines. Now it is {{$d.BaselineCut}}.</span></form>{{end}}
+  </div>{{end}}
+</div></section>
+{{end}}
+<script src="/static/analysis.js" defer></script>
+<script src="/static/plot.js" defer></script>
+<script src="/static/scope.js" defer></script>
+{{end}}

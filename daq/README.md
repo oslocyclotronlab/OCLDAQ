@@ -2,7 +2,7 @@
 
 The new data acquisition. The design is in [docs/design.md](../docs/design.md).
 Working so far: the readout, and a web interface to boot the modules, change
-settings, and start and stop runs. It has only been tested with simulated modules.
+settings, start and stop runs, and look at signals (the scope). It has only been tested with simulated modules.
 
 ## Build
 
@@ -54,8 +54,8 @@ Everything can also be done without the web interface. The commands are listed i
 | Folder | Content |
 |---|---|
 | `hardware/` | **All contact with the modules.** `pixie_crate.cpp` is the only file that calls the PixieSDK. `parameters.cpp` checks and writes the settings. |
-| `readout/` | The run: `run.cpp` has the main loop, `time_sorter.cpp` merges the modules. `service.cpp` and `http_api.cpp` do what the web interface asks for. |
-| `control/` | The web interface, in Go. `parameters.go` lists what is on the settings pages. The look is that of elogNG. |
+| `readout/` | The run: `run.cpp` has the main loop, `time_sorter.cpp` merges the modules. `trace_monitor.cpp` finds traces for the scope. `service.cpp` and `http_api.cpp` do what the web interface asks for. |
+| `control/` | The web interface, in Go. `parameters.go` lists what is on the settings pages. `scope.go` and `static/scope.js` are the scope, with the plots in `plot.js`, and filters and fits in `analysis.js`. The look is that of elogNG. |
 | `format/` | The list-mode words (`list_mode.h`) and data files (`run_file.h`). |
 | `config/` | The settings and their YAML form. |
 | `tools/` | `ocldaq-inspect`, which shows and checks a data file. |

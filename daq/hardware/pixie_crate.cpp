@@ -204,12 +204,22 @@ void PixieCrate::writeChannelParameter(int module, int channel, const std::strin
                                  static_cast<unsigned short>(channel)));
 }
 
+void PixieCrate::prepareRun(bool together)
+{
+    // The SDK copies these to all modules.
+    // The modules end a run by themselves after this time. The default of the
+    // SDK is only 10 s.
+    const double seconds = 99999;
+    writeModuleParameter(0, "HOST_RT_PRESET", Decimal2IEEEFloating(seconds));
+    // IN_SYNCH = 0 resets the clocks when the run starts, and SYNCH_WAIT = 1
+    // makes the modules wait for each other.
+    writeModuleParameter(0, "IN_SYNCH", together ? 0 : 1);
+    writeModuleParameter(0, "SYNCH_WAIT", together ? 1 : 0);
+}
+
 void PixieCrate::startRun()
 {
-    // IN_SYNCH = 0 resets the clocks when the run starts, and SYNCH_WAIT = 1
-    // makes the modules wait for each other. The SDK copies both to all modules.
-    writeModuleParameter(0, "IN_SYNCH", 0);
-    writeModuleParameter(0, "SYNCH_WAIT", 1);
+    prepareRun(true);
     check("Pixie16StartListModeRun", Pixie16StartListModeRun(allModules(), listModeRun, newRun));
 }
 
@@ -273,6 +283,86 @@ ModuleStatistics PixieCrate::statistics(int module)
     result.fifoDropped = fifo.dropped;
     result.hardwareFifoOverflows = fifo.hw_overflows;
     return result;
+}
+
+std::vector<AdcTrace> PixieCrate::adcTraces(int moduleNumber, const std::vector<int> &channels)
+{
+    const auto module = static_cast<unsigned short>(moduleNumber);
+    check("Pixie16AcquireADCTrace", Pixie16AcquireADCTrace(module)); // in all channels
+    std::vector<AdcTrace> traces;
+    for (const int number : channels) {
+        const auto channel = static_cast<unsigned short>(number);
+        unsigned int length = 0;
+        check("PixieGetTraceLength", PixieGetTraceLength(module, channel, &length));
+        AdcTrace &trace = traces.emplace_back();
+        trace.step = readChannelParameter(moduleNumber, number, "XDT");
+        trace.samples.resize(length);
+        check("Pixie16ReadSglChanADCTrace",
+              Pixie16ReadSglChanADCTrace(trace.samples.data(), length, module, channel));
+    }
+    return traces;
+}
+
+void PixieCrate::requireBaselines(int module) const
+{
+    if (moduleList.at(size_t(module)).revision >= revisionH)
+        throw HardwareError("the PixieSDK cannot measure baselines in Rev H modules");
+}
+
+std::vector<Baselines> PixieCrate::baselines(int moduleNumber, const std::vector<int> &channels)
+{
+    requireBaselines(moduleNumber);
+    const auto module = static_cast<unsigned short>(moduleNumber);
+    check("Pixie16AcquireBaselines", Pixie16AcquireBaselines(module)); // in all channels
+    std::vector<Baselines> results;
+    for (const int number : channels) {
+        const auto channel = static_cast<unsigned short>(number);
+        // The SDK does not check the length: more than this reads outside its
+        // memory.
+        constexpr unsigned int sdkMaximum = 3640;
+        unsigned int length = 0;
+        check("PixieGetMaxNumBaselines", PixieGetMaxNumBaselines(module, channel, &length));
+        length = std::min(length, sdkMaximum);
+        Baselines &result = results.emplace_back();
+        result.times.resize(length);
+        result.values.resize(length);
+        check("Pixie16ReadSglChanBaselines",
+              Pixie16ReadSglChanBaselines(result.values.data(), result.times.data(),
+                                          static_cast<unsigned short>(length), module, channel));
+    }
+    return results;
+}
+
+void PixieCrate::startHistogramRun(int module)
+{
+    prepareRun(false);
+    check("Pixie16StartHistogramRun",
+          Pixie16StartHistogramRun(static_cast<unsigned short>(module), newRun));
+}
+
+std::vector<uint32_t> PixieCrate::energyHistogram(int moduleNumber, int channelNumber)
+{
+    const auto module = static_cast<unsigned short>(moduleNumber);
+    const auto channel = static_cast<unsigned short>(channelNumber);
+    unsigned int length = 0;
+    check("PixieGetHistogramLength", PixieGetHistogramLength(module, channel, &length));
+    std::vector<uint32_t> histogram(length);
+    check("Pixie16ReadHistogramFromModule",
+          Pixie16ReadHistogramFromModule(histogram.data(), length, module, channel));
+    return histogram;
+}
+
+void PixieCrate::adjustOffsets(int module)
+{
+    check("Pixie16AdjustOffsets", Pixie16AdjustOffsets(static_cast<unsigned short>(module)));
+}
+
+void PixieCrate::findBaselineCut(int module, int channel)
+{
+    requireBaselines(module);
+    unsigned int cut = 0; // is also written to the module
+    check("Pixie16BLcutFinder", Pixie16BLcutFinder(static_cast<unsigned short>(module),
+                                                   static_cast<unsigned short>(channel), &cut));
 }
 
 } // namespace ocldaq

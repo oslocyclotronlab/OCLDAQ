@@ -1,4 +1,4 @@
-// Small helpers for the pages; htmx does the rest. All code is in this file, so
+// Small helpers for the pages; htmx does the rest. The code is in files, so
 // that the Content-Security-Policy can forbid scripts in the pages.
 (function () {
   "use strict";

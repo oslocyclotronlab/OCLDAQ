@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"maps"
 	"mime/multipart"
@@ -314,7 +315,7 @@ func TestSettingsFromStartToEnd(t *testing.T) {
 		t.Fatalf("%d versions, want 3:\n%s", len(names), page)
 	}
 	b.contains(b.post("/history/"+names[2][1]+"/use", nil), "The settings are in use.")
-	if got := fields(b.get("/settings/3/trigger")).Get("p.TRIGGER_THRESHOLD.4"); got != "0" {
+	if got := fields(b.get("/settings/3/trigger")).Get("p.TRIGGER_THRESHOLD.4"); got != "50" {
 		t.Errorf("the threshold is %q", got)
 	}
 
@@ -333,6 +334,111 @@ func TestSettingsFromStartToEnd(t *testing.T) {
 	}
 }
 
+func TestScope(t *testing.T) {
+	b := start(t)
+	b.contains(b.get("/scope"), "have been booted")
+	b.contains(b.get("/scope/2/0/adc"), "There is no such channel")
+	b.post("/boot", nil)
+	b.waitFor("ready")
+
+	b.contains(b.get("/scope"), `data-url="/scope/2/0/adc/data"`)
+	b.contains(b.get("/scope/3/15/adc"), `data-maximum="16383"`)
+	for _, path := range []string{"/scope/3/16/adc", "/scope/3/x/adc", "/scope/9/0/adc", "/scope/3/0/nonsense"} {
+		b.contains(b.get(path), "There is no such channel")
+	}
+	samples := func(path string) (n int, problem string) {
+		var answer struct {
+			Samples []float64
+			Error   string
+		}
+		if err := json.Unmarshal([]byte(b.get(path)), &answer); err != nil {
+			t.Fatal(err)
+		}
+		return len(answer.Samples), answer.Error
+	}
+	if n, problem := samples("/scope/2/3/adc/data"); n != 8192 {
+		t.Errorf("%d samples: %s", n, problem)
+	}
+	if n, problem := samples("/scope/2/3/baselines/data"); n != 3640 {
+		t.Errorf("%d baselines: %s", n, problem)
+	}
+	if _, problem := samples("/scope/5/3/baselines/data"); !strings.Contains(problem, "Rev H") {
+		t.Errorf("error is %q", problem)
+	}
+	if _, problem := samples("/scope/2/3/event/data"); !strings.Contains(problem, "only be shown during a run") {
+		t.Errorf("error is %q", problem)
+	}
+
+	b.contains(b.get("/scope/2/3/event"), "does not record traces")
+	b.contains(b.get("/scope/2/all/adc"), `id="overview"`)
+	b.contains(b.get("/scope/2/all/adc/data"), `"channels":[{`)
+	b.contains(b.get("/scope/2/all/event"), "There is no such channel")
+	values := fields(b.get("/settings/2/traces"))
+	values.Set("b.8.3", "on")
+	b.contains(b.post("/settings/2/traces", values), "The new settings are in use.")
+	if strings.Contains(b.get("/scope/2/3/event"), "does not record traces") {
+		t.Error("the page says that there are no traces")
+	}
+	b.post("/run/start", nil)
+	b.waitFor("running")
+	b.contains(b.get("/scope"), `data-url="/scope/2/0/event/data"`)
+	found := false
+	for range 100 {
+		if n, _ := samples("/scope/2/3/event/data"); n > 0 {
+			found = true
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !found {
+		t.Error("no trace from the run")
+	}
+	if _, problem := samples("/scope/2/3/adc/data"); !strings.Contains(problem, "running") {
+		t.Errorf("error is %q", problem)
+	}
+	b.post("/run/stop", nil)
+	b.waitFor("ready")
+}
+
+func TestScopeChangesSettings(t *testing.T) {
+	b := start(t)
+	b.post("/boot", nil)
+	b.waitFor("ready")
+	page := b.get("/scope/2/3/adc")
+	old := fields(page)
+	b.contains(b.post("/scope/2/3/adc/filters", old), "There was nothing to change.")
+	values := fields(b.get("/scope/2/3/adc"))
+	values.Set("p.TAU.3", "47,5")
+	b.contains(b.post("/scope/2/3/adc/filters", values), "The filters are in use.")
+	settings := fields(b.get("/settings/2/input"))
+	if settings.Get("p.TAU.3") != "47.5" || settings.Get("p.TAU.4") != "50" {
+		t.Errorf("TAU is %q and %q", settings.Get("p.TAU.3"), settings.Get("p.TAU.4"))
+	}
+	b.contains(b.post("/scope/2/3/adc/filters", old), "changed by someone else")
+	values = fields(b.get("/scope/2/3/adc"))
+	values.Set("p.TAU.3", "x")
+	b.contains(b.post("/scope/2/3/adc/filters", values), "is not a number")
+
+	b.contains(b.post("/scope/2/all/adc/offsets", nil), "The offsets have been adjusted.")
+	b.contains(b.post("/scope/2/3/baselines/baseline-cut", nil), "The baseline cut has been found.")
+	b.contains(b.get("/scope/2/3/baselines"), "Now it is 40.")
+	b.contains(b.post("/scope/5/3/baselines/baseline-cut", nil), "Rev H")
+	b.contains(b.post("/scope/2/all/baselines/baseline-cut", nil), "There is no such action")
+	history := b.get("/history")
+	b.contains(history, "Filters from the scope, slot 2 channel 3")
+	b.contains(history, "Found baseline cut, slot 2 channel 3")
+
+	b.contains(b.get("/scope/2/3/energy"), "does not fill a histogram")
+	b.contains(b.post("/scope/2/3/energy/start", nil), "Stop measuring")
+	b.waitFor("measuring")
+	b.contains(b.get("/"), "Energies are being measured")
+	b.contains(b.post("/run/start", nil), "Cannot start a run now")
+	b.post("/scope/2/3/energy/stop", nil)
+	b.waitFor("ready")
+	b.contains(b.get("/scope/2/3/energy/data"), `"samples":[0,`)
+	b.contains(b.get("/scope/2/all/energy/data"), `"channels":[{`)
+}
+
 func TestOtherWebSitesAreRefused(t *testing.T) {
 	history, _ := OpenHistory(t.TempDir())
 	app := NewApp(NewReadout("http://127.0.0.1:1"), history)
@@ -348,7 +454,7 @@ func TestOtherWebSitesAreRefused(t *testing.T) {
 func TestPagesWithoutReadout(t *testing.T) {
 	history, _ := OpenHistory(t.TempDir())
 	app := NewApp(NewReadout("http://127.0.0.1:1"), history)
-	for _, path := range []string{"/", "/live", "/badge", "/settings", "/settings/2/input", "/history"} {
+	for _, path := range []string{"/", "/live", "/badge", "/settings", "/settings/2/input", "/history", "/scope", "/scope/2/0/adc", "/scope/2/0/adc/data"} {
 		response := httptest.NewRecorder()
 		app.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 		if response.Code >= 500 && response.Code != http.StatusBadGateway {

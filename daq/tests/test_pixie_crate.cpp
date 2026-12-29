@@ -160,3 +160,38 @@ TEST_CASE("a run can be started and stopped")
     CHECK(result.statistics.size() == 4);
     CHECK_FALSE(crate.runActive());
 }
+
+// The simulated modules give no signal, so only the calls are tested.
+TEST_CASE("traces and baselines can be read")
+{
+    PixieCrate crate(true);
+    crate.boot({});
+    crate.writeChannelParameter(0, 2, "XDT", 0.16);
+    const auto trace = crate.adcTraces(0, {2}).front();
+    CHECK(trace.samples.size() == 8192);
+    CHECK(trace.step == doctest::Approx(0.16));
+    CHECK(crate.adcTraces(3, {0, 31}).back().samples.size() == 8192); // Rev H
+    const auto baselines = crate.baselines(0, {15}).front();
+    CHECK(baselines.values.size() == 3640);
+    CHECK(baselines.times.size() == 3640);
+    CHECK_THROWS_WITH_AS(crate.baselines(3, {0}), doctest::Contains("Rev H"), HardwareError);
+    CHECK_THROWS_AS(crate.adcTraces(0, {16}), HardwareError);
+}
+
+TEST_CASE("energy histograms and tuning")
+{
+    PixieCrate crate(true);
+    crate.boot({});
+    crate.startHistogramRun(1);
+    CHECK(crate.runActive());
+    CHECK(crate.energyHistogram(1, 3).size() == 32768);
+    crate.endRun();
+    CHECK_FALSE(crate.runActive());
+    CHECK(crate.energyHistogram(1, 3).size() == 32768); // also after the run
+    // Without a limit from us, the modules stop after 10 s.
+    CHECK(crate.readModuleParameter(1, "HOST_RT_PRESET") == 0x47C34F80); // 99999 s
+    CHECK(crate.readModuleParameter(1, "SYNCH_WAIT") == 0);
+
+    CHECK_THROWS_WITH_AS(crate.findBaselineCut(3, 0), doctest::Contains("Rev H"), HardwareError);
+    crate.findBaselineCut(0, 2);
+}

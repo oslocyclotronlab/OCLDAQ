@@ -46,7 +46,7 @@ const stateOffline = "offline" // no contact with the readout
 
 func NewApp(readout *Readout, history *History) *App {
 	app := &App{readout: readout, history: history, templates: map[string]*template.Template{}}
-	for _, name := range []string{"run", "settings", "history", "message"} {
+	for _, name := range []string{"run", "settings", "history", "message", "scope"} {
 		app.templates[name] = template.Must(template.New("").Funcs(templateFunctions).
 			ParseFS(templateFiles, "templates/layout.html", "templates/"+name+".html"))
 	}
@@ -64,6 +64,10 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /settings", a.firstSettingsPage)
 	mux.HandleFunc("GET /settings/{slot}/{tab}", a.settingsPage)
 	mux.HandleFunc("POST /settings/{slot}/{tab}", a.changeSettings)
+	mux.HandleFunc("GET /scope", a.firstScopePage)
+	mux.HandleFunc("GET /scope/{slot}/{channel}/{kind}", a.scopePage)
+	mux.HandleFunc("GET /scope/{slot}/{channel}/{kind}/data", a.scopeMeasure)
+	mux.HandleFunc("POST /scope/{slot}/{channel}/{kind}/{action}", a.scopeAction)
 	mux.HandleFunc("GET /history", a.historyPage)
 	mux.HandleFunc("GET /history/{name}", a.downloadSettings)
 	mux.HandleFunc("POST /history/{name}/use", a.useSettings)

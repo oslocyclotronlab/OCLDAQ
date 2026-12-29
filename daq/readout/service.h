@@ -6,6 +6,7 @@
 #include "hardware/crate.h"
 #include "hardware/parameters.h"
 #include "readout/run.h"
+#include "readout/trace_monitor.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -31,6 +32,7 @@ enum class State {
     writing,  // changing parameters
     running,
     stopping, // saving the last data
+    measuring, // energy histograms for the scope
 };
 const char *stateName(State state);
 
@@ -43,6 +45,13 @@ public:
 struct ChannelRates {
     double input = 0;  // 1/s
     double output = 0; // 1/s
+};
+
+// From the newest histogram run, or the one in progress.
+struct EnergyHistograms {
+    int slot = -1; // -1 if there has been none
+    double seconds = 0;
+    std::vector<std::vector<uint32_t>> channels;
 };
 
 struct ServiceStatus {
@@ -92,12 +101,40 @@ public:
                          std::optional<std::chrono::duration<double>> duration);
     void stopRun();
 
+    // For the scope. The first two measure in a module, and are refused during a
+    // run. They wait for their turn, but do not change the state: that would
+    // disturb others who look at the web pages.
+    // Without a channel they give all channels in the module. With `findPulse`,
+    // traces are taken until the first channel has a pulse, or for 2 s.
+    std::vector<AdcTrace> adcTraces(int slot, std::optional<int> channel, bool findPulse = false);
+    std::vector<Baselines> baselines(int slot, std::optional<int> channel);
+    // A trace from the data of the present run. Empty if there is no new one.
+    std::optional<EventTrace> eventTrace(int slot, int channel);
+
+    // Energy histograms, filled by one module. No data is saved.
+    void startHistograms(int slot);
+    void stopHistograms();
+    EnergyHistograms histograms() const;
+
+    // These let the module find a value for a parameter by itself, and return
+    // when the new settings are in use. If that fails, the old ones are.
+    void adjustOffsets(int slot);
+    void findBaselineCut(int slot, int channel);
+
     const std::filesystem::path &directory() const { return runDirectory; }
 
 private:
     void work();
     void enqueue(std::function<void()> job);
     void requireReady(const char *what) const; // the mutex must be locked
+    // The mutex must be locked for these two.
+    const ModuleInfo &moduleInSlot(int slot, std::optional<int> channel) const;
+    std::vector<int> channelList(int slot, std::optional<int> channel) const;
+    template <typename Action> auto inQueue(const char *what, int slot,
+                                            std::optional<int> channel, Action action);
+    void tune(const char *what, int slot, std::optional<int> channel,
+              const std::function<void(int module)> &action);
+    void histogramNow(int module);
     void finish(State to, const std::string &error);
     void readSettingsBack();
     void takeRunNow(const RunOptions &options);
@@ -106,12 +143,14 @@ private:
     const std::unique_ptr<Crate> crate;
     const std::filesystem::path runDirectory;
 
-    mutable std::mutex mutex; // protects current, currentSettings, jobs and quit
+    mutable std::mutex mutex; // protects everything down to quit
     ServiceStatus current;
+    EnergyHistograms energies;
     CrateSettings currentSettings;
     std::queue<std::function<void()>> jobs;
     bool quit = false;
 
+    TraceMonitor traces; // has its own mutex
     std::atomic<bool> stopRequested = false;
     std::vector<ModuleStatistics> previousStatistics; // only used by the thread
     std::condition_variable wakeUp;
