@@ -90,7 +90,7 @@
   {{if or (eq $kind "adc") (eq $kind "baselines")}}<div class="automatic">
     <h2>Automatic settings</h2>
     {{if eq $kind "adc"}}<form action="{{$here}}/offsets" method="post"><button type="submit"{{if not $ready}} disabled{{end}}>Adjust offsets in slot {{$slot}}</button>
-      <span class="muted small">In all channels, so that the signal without pulses is at the “Baseline” percentage in the <a href="/settings/{{$slot}}/energy">energy settings</a>.</span></form>
+      <span class="muted small">In all channels, so that the signal without pulses is at the “Wanted level” in the <a href="/settings/{{$slot}}/baseline">baseline settings</a>.</span></form>
     {{else}}<form action="{{$here}}/baseline-cut" method="post"><button type="submit"{{if not $ready}} disabled{{end}}>Find the baseline cut for channel {{$d.Channel}}</button>
       <span class="muted small">From the noise of the baselines. Now it is {{$d.BaselineCut}}.</span></form>{{end}}
   </div>{{end}}

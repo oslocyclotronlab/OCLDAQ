@@ -275,6 +275,22 @@ button.stop:hover { background: var(--danger); filter: brightness(1.08); }
 .params input[type="text"] { width: 6.6rem; padding: .2rem .4rem; text-align: right; font-family: var(--mono); font-size: .85rem; }
 .params select { width: 11rem; padding: .2rem .4rem; font-size: .85rem; }
 .params td.tick { text-align: center; }
+.params th.bit > span { writing-mode: vertical-rl; transform: rotate(180deg); max-height: 16rem; line-height: 1.15; }
+.params th.bit .unit { display: inline; font-family: var(--mono); }
+.explain { margin-top: 1.25rem; }
+.explain p, .explain dd { max-width: 48rem; }
+.explain h2 { margin-top: 0; }
+.explain .table-wrap { max-width: 48rem; }
+.explain table.list th { text-transform: none; letter-spacing: 0; } /* µs in capitals would be MS */
+.explain tr.current { background: var(--accent-soft); }
+.explain dl { display: grid; grid-template-columns: minmax(10rem, 15rem) 1fr; gap: .75rem 1.25rem; margin: 1.25rem 0 0; }
+.explain dt { font-weight: 600; }
+.explain dt code, .explain dt .muted { display: block; font-weight: 400; color: var(--text-muted); }
+.explain dd { margin: 0; }
+.explain .fields { margin-top: .5rem; border-collapse: collapse; font-size: .9rem; }
+.explain .fields th, .explain .fields td { padding: .2rem .75rem .2rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+.explain .fields td:first-child { white-space: nowrap; font-family: var(--mono); }
+@media (max-width: 600px) { .explain dl { grid-template-columns: 1fr; gap: .25rem; } .explain dd { margin-bottom: .75rem; } }
 .params tr.all td { background: var(--surface-2); border-bottom-width: 2px; }
 .params .changed, .field .changed { border-color: var(--accent); background: var(--accent-soft); }
 .params td.changed { background: var(--accent-soft); }

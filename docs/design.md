@@ -165,9 +165,19 @@ From its source code and simulated modules, not yet from hardware:
   for; more than 3640 reads outside its memory. Rev H is not supported.
 - **Baseline cut finder.** If `Pixie16BLcutFinder` fails, it writes the old cut to
   `Log2Bweight` instead of `BLcut`. Write our settings again after an error.
+- **Reset delay.** `RESET_DELAY` belongs to the CFD: the wait after the fast
+  trigger before the search for the zero crossing. From the release notes of the
+  14 bit, 500 MSPS Rev F firmware r45761 (September 2021). It was fixed before,
+  and pulses that are fast or close to the threshold often got a wrong time.
 - **Run length.** The SDK sets `HOST_RT_PRESET`, after which a module stops by
   itself, to 10 s by default. We write 99999 s before every run, like the current
-  system. A run can then be at most 27 hours.
+  system. The Programmer's Manual 1.40 says that it is only used by histogram
+  runs, so list-mode runs are probably not limited. For histogram runs, the limit
+  is 27 hours.
+- **Histogram bit.** The User Manual 3.06 says that the firmware always fills the
+  histograms, and ignores bit 7 of `CHANNEL_CSRA`.
+- **`EMIN`** is `EnergyLow` in the module: the limit for "no trace for large
+  pulses" (bit 17), not a lowest energy.
 
 ## To check at the lab
 
@@ -188,7 +198,9 @@ From its source code and simulated modules, not yet from hardware:
    energy filter with the energies from the module.
 10. Try the automatic offsets and baseline cut. Measure energies, and check that
     the next run is normal.
-11. Take a run much longer than 10 s, because of `HOST_RT_PRESET`.
+11. Take a run, and measure energies, for much longer than 10 s, because of
+    `HOST_RT_PRESET`.
+12. Turn off “Histogram” in one channel. Is its histogram still filled?
 
 ## Order of work
 

@@ -134,9 +134,9 @@ func (a *App) scopePage(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case all:
 	case kind.ID == "event" && !data.hasBit(8):
-		data.Problem, data.ProblemTab = "This channel does not record traces, so there will be nothing to see. Turn on “Record traces” before a run.", "traces"
+		data.Problem, data.ProblemTab = "This channel does not record traces, so there will be nothing to see. Turn on “Traces” before a run.", "channel"
 	case kind.ID == "energy" && !data.hasBit(7):
-		data.Problem, data.ProblemTab = "This channel does not fill a histogram, so there will be nothing to see. Turn on “Histogram” first.", "energy"
+		data.Problem, data.ProblemTab = "“Histogram” is off for this channel. According to XIA's manual the modules ignore this, but if there is nothing to see, turn it on.", "channel"
 	}
 	a.render(w, r, http.StatusOK, "scope", Page{Title: fmt.Sprintf("Scope: slot %d channel %s", module.Slot, data.ChannelName()), Status: status, Data: data})
 }

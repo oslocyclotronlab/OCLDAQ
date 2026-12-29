@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -47,7 +48,8 @@ func form(tab Tab, m ModuleSettings) url.Values {
 }
 
 func TestOnlyChangedParametersAreWritten(t *testing.T) {
-	tab, _ := findTab("input")
+	tab := Tab{Parameters: []Parameter{{Name: "VOFFSET"}, {Name: "TAU"}, {Name: "INTEGRATOR"}},
+		Bits: []Bit{{2, "", ""}, {5, "", ""}, {14, "", ""}}}
 	m := module(map[string][]float64{
 		"VOFFSET": {-0.29998474097810331, 0.1}, "TAU": {50, 47.300000000123}, "INTEGRATOR": {0, 0},
 		channelBits: {1<<5 | 1<<8 | 1<<31, 1 << 2}})
@@ -82,7 +84,7 @@ func TestOnlyChangedParametersAreWritten(t *testing.T) {
 }
 
 func TestPileUpUsesTwoBits(t *testing.T) {
-	tab, _ := findTab("energy")
+	tab, _ := findTab("channel")
 	values := map[string][]float64{channelBits: {1<<15 | 1<<2}}
 	for _, p := range tab.Parameters {
 		values[p.Name] = []float64{0}
@@ -111,6 +113,71 @@ func TestEveryBitIsOnOnePage(t *testing.T) {
 	}
 	if len(seen) != 22 {
 		t.Errorf("%d bits, want 22", len(seen))
+	}
+}
+
+func TestEverythingIsExplained(t *testing.T) {
+	names := map[string]bool{}
+	for _, tab := range append(channelTabs, moduleTab) {
+		if len(tab.Help) == 0 {
+			t.Errorf("%s has no explanation", tab.ID)
+		}
+		for _, bit := range tab.Bits {
+			if bit.Help == "" {
+				t.Errorf("bit %d of %s has no explanation", bit.Number, tab.ID)
+			}
+		}
+		for _, p := range tab.Parameters {
+			if names[p.Name] {
+				t.Errorf("%s is on two pages", p.Name)
+			}
+			names[p.Name] = true
+			if p.Help == "" && !strings.HasPrefix(p.Name, "QDCLen") {
+				t.Errorf("%s has no explanation", p.Name)
+			}
+			next := 0 // the parts of a mask must cover all bits once
+			for _, field := range p.Fields {
+				first, last, found := strings.Cut(field.Bits, "–")
+				if !found {
+					last = first
+				}
+				if first != strconv.Itoa(next) {
+					t.Errorf("%s: bits %s do not start at %d", p.Name, field.Bits, next)
+				}
+				n, err := strconv.Atoi(last)
+				if err != nil {
+					t.Error(err)
+				}
+				next = n + 1
+			}
+			if len(p.Fields) > 0 && next != 32 {
+				t.Errorf("%s: %d bits are explained", p.Name, next)
+			}
+		}
+	}
+	if len(names) != 44 { // all in daq/hardware/parameters.cpp except the two with bits
+		t.Errorf("%d parameters", len(names))
+	}
+}
+
+// The numbers are from tables 3-6, 6-1 and 6-2 of the manual.
+func TestRangesDependOnTheModule(t *testing.T) {
+	delay := Parameter{Name: "ExternDelayLen", Min: 0, Max: 511}
+	for _, c := range []struct {
+		module Module
+		want   string
+	}{
+		{Module{Revision: "F", ADCMsps: 500}, "0 – 5.11 µs in steps of 0.01 µs"},
+		{Module{Revision: "F", ADCMsps: 250}, "0 – 4.088 µs in steps of 0.008 µs"},
+		{Module{Revision: "D", ADCMsps: 100}, "0 – 2.55 µs in steps of 0.01 µs"},
+	} {
+		if got := delay.Range(c.module); got != c.want {
+			t.Errorf("got %s, want %s", got, c.want)
+		}
+	}
+	got := filterRanges(Module{ADCMsps: 250}, 3)
+	if len(got) != 6 || got[2] != (FilterRange{3, "0.064", "0.128", "0.192", "8.128", true}) || got[5].Longest != "65.024" {
+		t.Errorf("got %v", got)
 	}
 }
 
@@ -206,6 +273,9 @@ func fields(page string) url.Values {
 			values.Set(m[2], value[1])
 		}
 	}
+	for _, m := range regexp.MustCompile(`(?s)<select name="([^"]+)".*?value="(\d+)" selected`).FindAllStringSubmatch(page, -1) {
+		values.Set(m[1], m[2])
+	}
 	return values
 }
 
@@ -263,7 +333,7 @@ func TestRunFromStartToEnd(t *testing.T) {
 	if strings.Contains(page, "<b>60Co") {
 		t.Error("the comment is used as HTML")
 	}
-	b.contains(b.get("/settings/2/input"), "<fieldset disabled>")
+	b.contains(b.get("/settings/2/energy"), "<fieldset disabled>")
 	b.post("/run/stop", nil)
 	b.waitFor("ready")
 	page = b.get("/")
@@ -279,6 +349,7 @@ func TestSettingsFromStartToEnd(t *testing.T) {
 	b.post("/boot", nil)
 	b.waitFor("ready")
 
+	b.contains(b.get("/settings/2/cfd"), "p.RESET_DELAY.0") // it delays the search of the CFD
 	old := fields(b.get("/settings/2/trigger"))
 	b.contains(b.post("/settings/2/trigger", old), "nothing to change")
 	values := fields(b.get("/settings/2/trigger"))
@@ -329,7 +400,7 @@ func TestSettingsFromStartToEnd(t *testing.T) {
 	}
 	b.contains(upload("nonsense"), "there is no &#39;xia:&#39; section")
 	b.contains(upload("xia: {modules: [{slot: 2, channels: {TAU: 33}}]}"), "From the file my.yml")
-	if got := fields(b.get("/settings/2/input")).Get("p.TAU.9"); got != "33" {
+	if got := fields(b.get("/settings/2/energy")).Get("p.TAU.9"); got != "33" {
 		t.Errorf("TAU is %q", got)
 	}
 }
@@ -373,9 +444,9 @@ func TestScope(t *testing.T) {
 	b.contains(b.get("/scope/2/all/adc"), `id="overview"`)
 	b.contains(b.get("/scope/2/all/adc/data"), `"channels":[{`)
 	b.contains(b.get("/scope/2/all/event"), "There is no such channel")
-	values := fields(b.get("/settings/2/traces"))
+	values := fields(b.get("/settings/2/channel"))
 	values.Set("b.8.3", "on")
-	b.contains(b.post("/settings/2/traces", values), "The new settings are in use.")
+	b.contains(b.post("/settings/2/channel", values), "The new settings are in use.")
 	if strings.Contains(b.get("/scope/2/3/event"), "does not record traces") {
 		t.Error("the page says that there are no traces")
 	}
@@ -410,7 +481,7 @@ func TestScopeChangesSettings(t *testing.T) {
 	values := fields(b.get("/scope/2/3/adc"))
 	values.Set("p.TAU.3", "47,5")
 	b.contains(b.post("/scope/2/3/adc/filters", values), "The filters are in use.")
-	settings := fields(b.get("/settings/2/input"))
+	settings := fields(b.get("/settings/2/energy"))
 	if settings.Get("p.TAU.3") != "47.5" || settings.Get("p.TAU.4") != "50" {
 		t.Errorf("TAU is %q and %q", settings.Get("p.TAU.3"), settings.Get("p.TAU.4"))
 	}
@@ -428,7 +499,7 @@ func TestScopeChangesSettings(t *testing.T) {
 	b.contains(history, "Filters from the scope, slot 2 channel 3")
 	b.contains(history, "Found baseline cut, slot 2 channel 3")
 
-	b.contains(b.get("/scope/2/3/energy"), "does not fill a histogram")
+	b.contains(b.get("/scope/2/3/energy"), "“Histogram” is off")
 	b.contains(b.post("/scope/2/3/energy/start", nil), "Stop measuring")
 	b.waitFor("measuring")
 	b.contains(b.get("/"), "Energies are being measured")
@@ -454,7 +525,7 @@ func TestOtherWebSitesAreRefused(t *testing.T) {
 func TestPagesWithoutReadout(t *testing.T) {
 	history, _ := OpenHistory(t.TempDir())
 	app := NewApp(NewReadout("http://127.0.0.1:1"), history)
-	for _, path := range []string{"/", "/live", "/badge", "/settings", "/settings/2/input", "/history", "/scope", "/scope/2/0/adc", "/scope/2/0/adc/data"} {
+	for _, path := range []string{"/", "/live", "/badge", "/settings", "/settings/2/energy", "/history", "/scope", "/scope/2/0/adc", "/scope/2/0/adc/data"} {
 		response := httptest.NewRecorder()
 		app.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 		if response.Code >= 500 && response.Code != http.StatusBadGateway {

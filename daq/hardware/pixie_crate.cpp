@@ -207,8 +207,9 @@ void PixieCrate::writeChannelParameter(int module, int channel, const std::strin
 void PixieCrate::prepareRun(bool together)
 {
     // The SDK copies these to all modules.
-    // The modules end a run by themselves after this time. The default of the
-    // SDK is only 10 s.
+    // The modules end a histogram run by themselves after this time. The default
+    // of the SDK is only 10 s. According to the Programmer's Manual, list-mode
+    // runs do not use it.
     const double seconds = 99999;
     writeModuleParameter(0, "HOST_RT_PRESET", Decimal2IEEEFloating(seconds));
     // IN_SYNCH = 0 resets the clocks when the run starts, and SYNCH_WAIT = 1

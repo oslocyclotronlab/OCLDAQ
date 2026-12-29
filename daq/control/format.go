@@ -11,20 +11,24 @@ import (
 
 // Functions for the templates.
 var templateFunctions = template.FuncMap{
-	"count":       formatCount,
-	"bytes":       formatBytes,
-	"rate":        formatRate,
-	"duration":    formatDuration,
-	"localTime":   func(t time.Time) string { return t.Local().Format("2 Jan 2006 15:04:05") },
-	"at":          valueAt,
-	"rows":        func(modules []Module) []int { return make([]int, maxChannels(modules)) },
-	"value":       func(d settingsData, p Parameter, channel int) string { return d.value(p, channel) },
-	"ticked":      func(d settingsData, bit, channel int) bool { return d.ticked(bit, channel) },
-	"pileUp":      func(d settingsData, channel int) int { return d.pileUp(channel) },
-	"choices":     func() []string { return pileUpChoices },
-	"pField":      parameterField,
-	"bField":      bitField,
-	"puField":     pileUpField,
+	"count":     formatCount,
+	"bytes":     formatBytes,
+	"rate":      formatRate,
+	"duration":  formatDuration,
+	"localTime": func(t time.Time) string { return t.Local().Format("2 Jan 2006 15:04:05") },
+	"at":        valueAt,
+	"rows":      func(modules []Module) []int { return make([]int, maxChannels(modules)) },
+	"value":     func(d settingsData, p Parameter, channel int) string { return d.value(p, channel) },
+	"ticked":    func(d settingsData, bit, channel int) bool { return d.ticked(bit, channel) },
+	"pileUp":    func(d settingsData, channel int) int { return d.pileUp(channel) },
+	"choices":   func() []string { return pileUpChoices },
+	"pField":    parameterField,
+	"bField":    bitField,
+	"puField":   pileUpField,
+	"limits":    func(d settingsData, p Parameter) string { return p.Range(d.Module) },
+	"filterRanges": func(d settingsData) []FilterRange {
+		return filterRanges(d.Module, d.Settings.Parameters["SLOW_FILTER_RANGE"])
+	},
 	"hasPrefix":   strings.HasPrefix,
 	"filterValue": func(d scopeData, p Parameter) string { return d.value(p) },
 }

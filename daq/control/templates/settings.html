@@ -11,18 +11,18 @@
 {{if eq $d.Tab.ID "module"}}
 <div class="card"><div class="card-body form">
   <div class="grid-2">{{range $d.Tab.Parameters}}
-    <div class="field"><label for="{{.Name}}">{{.Label}}</label><input type="text" id="{{.Name}}" name="{{pField .Name 0}}" value="{{value $d . 0}}"></div>{{end}}
+    <div class="field" title="{{.Help}}"><label for="{{.Name}}">{{.Label}}</label><input type="text" id="{{.Name}}" name="{{pField .Name 0}}" value="{{value $d . 0}}"></div>{{end}}
   </div>
   <div class="field"><span class="label">Options</span><div class="checks">{{range $d.Tab.Bits}}
-    <label title="{{.Hint}}"><input type="checkbox" name="{{bField .Number 0}}"{{if ticked $d .Number 0}} checked{{end}}>{{.Label}}</label>{{end}}
+    <label title="{{.Help}}"><input type="checkbox" name="{{bField .Number 0}}"{{if ticked $d .Number 0}} checked{{end}}>{{.Label}}</label>{{end}}
   </div></div>
 </div></div>
 {{else}}
 <div class="table-wrap"><table class="list params">
   <thead><tr><th>Channel</th>
-    {{range $d.Tab.Bits}}<th title="{{.Hint}}">{{.Label}}</th>{{end}}
-    {{if $d.Tab.PileUp}}<th>Pile-up</th>{{end}}
-    {{range $d.Tab.Parameters}}<th title="{{.Name}}">{{.Label}}{{with .Unit}} <span class="unit">{{.}}</span>{{end}}</th>{{end}}
+    {{range $d.Tab.Bits}}<th class="bit" title="{{.Help}}"><span>{{.Label}} <span class="unit">{{.Number}}</span></span></th>{{end}}
+    {{if $d.Tab.PileUp}}<th>Pile-up <span class="unit">bits 15 and 16</span></th>{{end}}
+    {{range $d.Tab.Parameters}}<th title="{{.Name}}{{with .Help}}: {{.}}{{end}}">{{.Label}}{{with .Unit}} <span class="unit">{{.}}</span>{{end}}</th>{{end}}
   </tr></thead>
   <tbody>
   <tr class="all"><td title="Fills in all channels">All</td>
@@ -45,4 +45,23 @@
   <input type="text" name="comment" maxlength="200" placeholder="Comment for the history" aria-label="Comment for the history">
 </div>
 </fieldset></form>
+
+<section class="card explain"><div class="card-body">
+  <h2>About these settings</h2>
+  {{range $d.Tab.Help}}<p>{{.}}</p>{{end}}
+  {{if $d.Tab.Ranges}}<div class="table-wrap"><table class="list">
+    <thead><tr><th>Slow filter range</th><th>Steps, µs</th><th>Shortest rise time, µs</th><th>Shortest flat top, µs</th><th>Longest rise time + flat top, µs</th></tr></thead>
+    <tbody>{{range filterRanges $d}}<tr{{if .Current}} class="current"{{end}}><td>{{.Number}}{{if .Current}} (now){{end}}</td><td>{{.Step}}</td><td>{{.MinRiseTime}}</td><td>{{.MinFlatTop}}</td><td>{{.Longest}}</td></tr>{{end}}</tbody>
+  </table></div>{{end}}
+  <dl>
+    {{range $d.Tab.Bits}}<dt>{{.Label}} <span class="muted small">bit {{.Number}}</span></dt><dd>{{.Help}}</dd>{{end}}
+    {{if $d.Tab.PileUp}}<dt>Pile-up <span class="muted small">bits 15 and 16</span></dt>
+    <dd>Two pulses are piled up if they are so close that the energy cannot be measured. The energy is then always 0.
+      <b>Record all:</b> also events with pile-up. <b>Reject pile-up:</b> only single pulses.
+      <b>Record all, trace only for pile-up:</b> single pulses are written without a trace. <b>Record only pile-up:</b> no single pulses.</dd>{{end}}
+    {{range $d.Tab.Parameters}}{{$limits := limits $d .}}{{if or .Help $limits}}<dt>{{.Label}} {{if ne .Label .Name}}<code class="small">{{.Name}}</code>{{end}}</dt>
+    <dd>{{.Help}}{{with $limits}} <span class="muted">{{.}}.</span>{{end}}
+      {{with .Fields}}<table class="fields"><thead><tr><th>Bits</th><th>Meaning</th></tr></thead><tbody>{{range .}}<tr><td>{{.Bits}}</td><td>{{.Help}}</td></tr>{{end}}</tbody></table>{{end}}</dd>{{end}}{{end}}
+  </dl>
+</div></section>
 {{end}}
