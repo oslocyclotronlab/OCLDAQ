@@ -7,6 +7,7 @@
 #include "readout/http_api.h"
 #include "readout/run.h"
 #include "readout/service.h"
+#include "tools/command_line.h"
 #ifdef OCLDAQ_WITH_PIXIESDK
 #include "hardware/pixie_crate.h"
 #endif
@@ -52,20 +53,6 @@ struct Options {
     ocldaq::RunOptions run;
 };
 
-double positiveNumber(const std::string &option, const std::string &text)
-{
-    size_t used = 0;
-    double value = 0;
-    try {
-        value = std::stod(text, &used);
-    } catch (const std::exception &) {
-        used = 0;
-    }
-    if (used == 0 || used != text.size() || !(value > 0))
-        throw std::invalid_argument(option + " needs a positive number, not '" + text + "'");
-    return value;
-}
-
 Options parseOptions(int argc, char **argv)
 {
     Options options;
@@ -90,11 +77,12 @@ Options parseOptions(int argc, char **argv)
         } else if (option == "--name") {
             options.run.name = value();
         } else if (option == "--duration") {
-            options.run.duration = std::chrono::duration<double>(positiveNumber(option, value()));
+            options.run.duration =
+                std::chrono::duration<double>(ocldaq::positiveNumber(option, value()));
         } else if (option == "--listen") {
             options.listen = value();
         } else if (option == "--rate") {
-            options.rate = positiveNumber(option, value());
+            options.rate = ocldaq::positiveNumber(option, value());
         } else {
             throw std::invalid_argument("unknown option " + option + " (see --help)");
         }
@@ -124,19 +112,8 @@ std::unique_ptr<ocldaq::Crate> makeCrate(const Options &options)
 // Runs until Ctrl-C.
 int serve(const Options &options, const ocldaq::CrateSettings &settings)
 {
-    const auto colon = options.listen.rfind(':');
-    if (colon == std::string::npos)
-        throw std::invalid_argument("--listen needs HOST:PORT");
-    const auto host = options.listen.substr(0, colon);
-    const int port = int(positiveNumber("--listen", options.listen.substr(colon + 1)));
-
-    // Blocked here, and so in all threads that are started below: only sigwait
-    // gets them.
-    sigset_t signals;
-    sigemptyset(&signals);
-    sigaddset(&signals, SIGINT);
-    sigaddset(&signals, SIGTERM);
-    pthread_sigmask(SIG_BLOCK, &signals, nullptr);
+    const auto [host, port] = ocldaq::parseListenAddress(options.listen);
+    const ocldaq::StopSignal stopSignal;
 
     ocldaq::Service service(makeCrate(options), options.run.directory);
     const ocldaq::HttpApi api(service, host, port);
@@ -144,8 +121,7 @@ int serve(const Options &options, const ocldaq::CrateSettings &settings)
         service.boot(settings);
     std::cout << "Ready for the web interface on " << options.listen << " (Ctrl-C to quit)"
               << std::endl;
-    int received = 0;
-    sigwait(&signals, &received);
+    stopSignal.wait();
     std::cout << "Stopping" << std::endl;
     return 0;
 }

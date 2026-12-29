@@ -13,6 +13,7 @@ import (
 var templateFunctions = template.FuncMap{
 	"count":     formatCount,
 	"bytes":     formatBytes,
+	"megabytes": func(n float64) float64 { return n / 1e6 },
 	"rate":      formatRate,
 	"duration":  formatDuration,
 	"localTime": func(t time.Time) string { return t.Local().Format("2 Jan 2006 15:04:05") },

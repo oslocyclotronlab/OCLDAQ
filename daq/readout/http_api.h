@@ -11,6 +11,9 @@
 //   POST /api/run/stop       {}
 //   GET  /api/runs           the newest runs on the disk
 //   GET  /api/run.yml?name=NAME   the YAML file of one run: results and settings
+//   GET  /api/files          the files of all runs, for ocldaq-storage: see run_folders.h
+//   GET  /api/file?run=NAME&file=FILE&from=BYTE&bytes=N   a part of one file, at most
+//                            8 MiB. X-Crc32 in the answer is the checksum of the part
 //   GET  /api/stream         the events of all runs from now on, see event_stream.h
 //   GET  /api/scope/adc?slot=2&channel=0        samples from the ADC, not during a run.
 //                            Add &pulse=1 to wait up to 2 s for a pulse

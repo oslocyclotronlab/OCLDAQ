@@ -3,10 +3,10 @@
 
 #include "online/follower.h"
 #include "online/online_api.h"
+#include "tools/command_line.h"
 
 #include <magic_enum.hpp>
 
-#include <csignal>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -32,20 +32,6 @@ These are the same as in XIA2tree:
 
   --help                   show this text
 )";
-
-double positiveNumber(const std::string &option, const std::string &text)
-{
-    size_t used = 0;
-    double value = 0;
-    try {
-        value = std::stod(text, &used);
-    } catch (const std::exception &) {
-        used = 0;
-    }
-    if (used == 0 || used != text.size() || !(value > 0))
-        throw std::invalid_argument(option + " needs a positive number, not '" + text + "'");
-    return value;
-}
 
 template <typename Choice> Choice oneOf(const std::string &option, const std::string &text)
 {
@@ -82,9 +68,9 @@ int run(int argc, char **argv)
         } else if (option == "--sort-type") {
             options.sortType = oneOf<CLI::sort_type>(option, value());
         } else if (option == "--coincidence-time") {
-            options.coincidenceTime = positiveNumber(option, value());
+            options.coincidenceTime = ocldaq::positiveNumber(option, value());
         } else if (option == "--split-time") {
-            options.splitTime = positiveNumber(option, value());
+            options.splitTime = ocldaq::positiveNumber(option, value());
         } else if (option == "--range") {
             options.range = value();
         } else if (option == "--user-sort") {
@@ -101,24 +87,13 @@ int run(int argc, char **argv)
     // Tells now if something is wrong with the files, and not when a run starts.
     ocldaq::LiveSort(options, {});
 
-    const auto colon = listen.rfind(':');
-    if (colon == std::string::npos)
-        throw std::invalid_argument("--listen needs HOST:PORT");
-
-    // Blocked here, and so in all threads that are started below: only sigwait
-    // gets them.
-    sigset_t signals;
-    sigemptyset(&signals);
-    sigaddset(&signals, SIGINT);
-    sigaddset(&signals, SIGTERM);
-    pthread_sigmask(SIG_BLOCK, &signals, nullptr);
+    const auto [host, port] = ocldaq::parseListenAddress(listen);
+    const ocldaq::StopSignal stopSignal;
 
     ocldaq::Follower follower(options, readout);
-    const ocldaq::OnlineApi api(follower, listen.substr(0, colon),
-                                int(positiveNumber("--listen", listen.substr(colon + 1))));
+    const ocldaq::OnlineApi api(follower, host, port);
     std::cout << "Ready for the web interface on " << listen << " (Ctrl-C to quit)" << std::endl;
-    int received = 0;
-    sigwait(&signals, &received);
+    stopSignal.wait();
     std::cout << "Stopping" << std::endl;
     return 0;
 }

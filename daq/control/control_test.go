@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -216,6 +217,7 @@ type browser struct {
 	t      *testing.T
 	server *httptest.Server
 	client http.Client
+	app    *App
 }
 
 func (b *browser) read(response *http.Response, err error) string {
@@ -297,7 +299,7 @@ func program(t *testing.T, path string, arguments ...string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = command.Process.Signal(os.Interrupt)
+		_ = command.Process.Signal(syscall.SIGTERM)
 		_ = command.Wait()
 	})
 }
@@ -318,7 +320,7 @@ func startWithLogbook(t *testing.T, logbook *Logbook) *browser {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := NewApp(NewReadout("http://"+address), history, NewOnline("http://"+onlineAddress), logbook)
+	app := NewApp(NewReadout("http://"+address), history, NewOnline("http://"+onlineAddress), logbook, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	var watching sync.WaitGroup
 	watching.Go(func() { app.WatchSettings(ctx) })
@@ -333,8 +335,18 @@ func startWithLogbook(t *testing.T, logbook *Logbook) *browser {
 		watching.Wait()
 	})
 	jar, _ := cookiejar.New(nil)
-	b := &browser{t, server, http.Client{Jar: jar}}
+	b := &browser{t, server, http.Client{Jar: jar}, app}
 	b.waitFor("off")
+	if os.Getenv("OCLDAQ_ONLINE") != "" { // it can start later than the readout
+		for range 200 {
+			var list any
+			if app.online.get(ctx, "/api/histograms", &list) == nil {
+				return b
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatal("ocldaq-online does not answer")
+	}
 	return b
 }
 
@@ -568,7 +580,7 @@ func TestAllLinksWork(t *testing.T) {
 
 func TestOtherWebSitesAreRefused(t *testing.T) {
 	history, _ := OpenHistory(t.TempDir())
-	app := NewApp(NewReadout("http://127.0.0.1:1"), history, NewOnline("http://127.0.0.1:1"), nil)
+	app := NewApp(NewReadout("http://127.0.0.1:1"), history, NewOnline("http://127.0.0.1:1"), nil, nil)
 	request := httptest.NewRequest(http.MethodPost, "/run/stop", nil)
 	request.Header.Set("Sec-Fetch-Site", "cross-site")
 	response := httptest.NewRecorder()
@@ -580,7 +592,7 @@ func TestOtherWebSitesAreRefused(t *testing.T) {
 
 func TestPagesWithoutReadout(t *testing.T) {
 	history, _ := OpenHistory(t.TempDir())
-	app := NewApp(NewReadout("http://127.0.0.1:1"), history, NewOnline("http://127.0.0.1:1"), nil)
+	app := NewApp(NewReadout("http://127.0.0.1:1"), history, NewOnline("http://127.0.0.1:1"), nil, nil)
 	for _, path := range []string{"/", "/live", "/badge", "/settings", "/settings/2/energy", "/history", "/scope", "/scope/2/0/adc", "/scope/2/0/adc/data"} {
 		response := httptest.NewRecorder()
 		app.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

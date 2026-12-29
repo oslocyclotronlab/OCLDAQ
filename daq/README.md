@@ -3,7 +3,7 @@
 The new data acquisition. The design is in [docs/design.md](../docs/design.md).
 Working so far: the readout, and a web interface to boot the modules, change
 settings, start and stop runs, look at signals (the scope) and at live
-histograms, and write in elogNG. It has only been tested with simulated modules.
+histograms, copy the runs to another computer, and write in elogNG. It has only been tested with simulated modules.
 
 ## Build
 
@@ -65,6 +65,30 @@ tell `ocldaq-control` where it is with `--online`.
 Saving all histograms as a ROOT file takes a few seconds, and `ocldaq-online` then
 uses about 2 GB of memory until the next run.
 
+### Storage on another computer
+
+    ocldaq-storage --output /data/runs --readout http://daq-computer:32020 \
+                   --listen 0.0.0.0:32023
+
+Run this on the computer that gets the data. It copies all runs that the readout
+has, also while they are recorded. The readout must then accept connections from
+the network (`--listen 0.0.0.0:32020`). To see how it goes on the page “Run”, start
+`ocldaq-control` with `--storage http://storage-computer:32023`.
+
+The readout always saves the runs on its own disk first. If the network or the
+storage computer fails, the runs go on as normal, and the rest is copied later. A
+run is complete when it has the file `<run>.sha256`. To check the files again:
+
+    cd /data/runs/<run> && sha256sum -c <run>.sha256
+
+Nothing is deleted automatically, so watch the free space on the DAQ computer.
+Before you delete a run there, check that its state for storage is “copied”. If you
+delete it on the storage computer first, it is copied again after a restart.
+
+`ocldaq-storage` needs no PixieSDK: build with `-DOCLDAQ_WITH_PIXIESDK=OFF
+-DOCLDAQ_WITH_ONLINE=OFF`. More than one can run at the same time, on different
+computers, to have two copies.
+
 ### Logbook
 
     build/ocldaq-control --settings settings --logbook logbook.json
@@ -106,6 +130,7 @@ Everything can also be done without the web interface. The commands are listed i
 | `hardware/` | **All contact with the modules.** `pixie_crate.cpp` is the only file that calls the PixieSDK. `parameters.cpp` checks and writes the settings. |
 | `readout/` | The run: `run.cpp` has the main loop, `time_sorter.cpp` merges the modules. `trace_monitor.cpp` finds traces for the scope. `service.cpp` and `http_api.cpp` do what the web interface asks for. `event_stream.cpp` gives the events to `online/`. |
 | `online/` | `ocldaq-online`. `follower.cpp` gets the events, `live_sort.cpp` sorts one run with XIA2tree, and `histogram_view.cpp` prepares what is shown. |
+| `storage/` | `ocldaq-storage`. `copier.cpp` gets the files, through `readout/run_folders.cpp`. |
 | `control/` | The web interface, in Go. `parameters.go` lists what is on the settings pages. `scope.go` and `static/scope.js` are the scope, with the plots in `plot.js`, and filters and fits in `analysis.js`. `online.go` and `static/histograms.js` are the histograms, and `logbook.go` writes in elogNG. The look is that of elogNG. |
 | `format/` | The list-mode words (`list_mode.h`) and data files (`run_file.h`). |
 | `config/` | The settings and their YAML form. |

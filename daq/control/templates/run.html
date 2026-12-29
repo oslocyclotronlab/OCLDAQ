@@ -32,7 +32,7 @@
   <h2>Newest runs</h2>
   <p class="muted small">In <code>{{.Status.Directory}}</code></p>
   <div class="table-wrap"><table class="list">
-    <thead><tr><th>Name</th><th>Start</th><th>Comment</th><th class="num">Events</th><th class="num">Data</th><th>State</th></tr></thead>
+    <thead><tr><th>Name</th><th>Start</th><th>Comment</th><th class="num">Events</th><th class="num">Data</th><th>State</th>{{if $.Storage.Used}}<th>Storage</th>{{end}}</tr></thead>
     <tbody>
     {{range .Data.Runs}}<tr>
       <td class="mono nowrap">{{.Name}}</td>
@@ -41,7 +41,8 @@
       <td class="num">{{if eq .State "running" "interrupted"}}–{{else}}{{count .Events}}{{end}}</td>
       <td class="num">{{bytes .Bytes}}</td>
       <td><span class="badge{{if eq .State "failed" "interrupted"}} danger{{else if eq .State "running"}} ok{{end}}">{{.State}}</span></td>
-    </tr>{{else}}<tr><td colspan="6" class="empty">No runs yet</td></tr>{{end}}
+      {{if $.Storage.Used}}<td>{{with $.Storage.State .Name}}<span class="badge{{if eq . "problem"}} danger{{else if eq . "copied"}} ok{{end}}">{{.}}</span>{{end}}</td>{{end}}
+    </tr>{{else}}<tr><td colspan="{{if $.Storage.Used}}7{{else}}6{{end}}" class="empty">No runs yet</td></tr>{{end}}
     </tbody>
   </table></div>
 </section>
@@ -57,7 +58,13 @@
 {{- with .Status}}
 {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
 {{with .Note}}<div class="alert alert-warn" role="status">{{.}}</div>{{end}}
-{{with .LastRun}}{{range .Warnings}}<div class="alert alert-warn" role="status">{{.}}</div>{{end}}{{end}}
+{{with .LastRun}}{{range .Warnings}}<div class="alert alert-warn" role="status">{{.}}</div>{{end}}{{end}}{{end}}
+{{with .Storage}}{{if .Used}}
+{{if .Offline}}<div class="alert alert-warn" role="status">Storage: {{.Offline}} The runs are saved here, and copied when it is back.</div>
+{{else if .Error}}<div class="alert alert-warn" role="status">Storage: {{.Error}}. The runs are saved here, and copied when this is solved.</div>{{end}}
+{{range .Problems}}<div class="alert alert-error" role="alert">{{.Name}} is not copied to the storage: {{.Error}}.</div>{{end}}
+{{end}}{{end}}
+{{- with .Status}}
 {{if .Run.Name}}
 <section class="card"><div class="card-body">
   <h2>{{if eq .State "running" "stopping"}}Current run{{else}}Last run{{end}}</h2>
@@ -72,6 +79,15 @@
   </dl>
 </div></section>
 {{end}}
+{{with $.Storage}}{{if .Used}}{{if not .Offline}}<section class="card"><div class="card-body">
+  <h2>Storage</h2>
+  <p class="muted small">Copies the runs to <code>{{.Directory}}</code></p>
+  <dl class="facts">
+    <div><dt>Not copied yet</dt><dd>{{bytes .Waiting}}</dd></div>
+    <div><dt>Speed</dt><dd>{{printf "%.1f" (megabytes .BytesPerSecond)}} MB/s</dd></div>
+    <div><dt>Free disk space</dt><dd>{{bytes .DiskFreeBytes}}</dd></div>
+  </dl>
+</div></section>{{end}}{{end}}{{end}}
 {{if and .Run.Name .Modules}}
 <section>
   <h2>{{if eq .State "running"}}Events per second in each channel{{else}}Average events per second in each channel{{end}}</h2>

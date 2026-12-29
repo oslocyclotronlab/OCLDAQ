@@ -40,7 +40,7 @@ FetchContent_Declare(json
 FetchContent_MakeAvailable(doctest httplib json)
 
 if(OCLDAQ_WITH_ONLINE)
-  # The branch online-sort, which will be merged. To use a local copy instead:
+  # To use a local copy instead:
   # -DFETCHCONTENT_SOURCE_DIR_XIA2TREE=/path/to/XIA2tree
   FetchContent_Declare(XIA2tree
     GIT_REPOSITORY https://github.com/vetlewi/XIA2tree.git
@@ -54,16 +54,20 @@ endif()
 add_library(ocldaq STATIC
   config/settings.cpp
   format/run_file.cpp
+  format/checksum.cpp
   hardware/parameters.cpp
   hardware/simulated_crate.cpp
   readout/event_stream.cpp
   readout/file_thread.cpp
   readout/http_api.cpp
   readout/run.cpp
+  readout/run_folders.cpp
   readout/scope.cpp
   readout/service.cpp
   readout/time_sorter.cpp
-  readout/trace_monitor.cpp)
+  readout/trace_monitor.cpp
+  storage/copier.cpp
+  storage/storage_api.cpp)
 target_include_directories(ocldaq PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(ocldaq SYSTEM PRIVATE ${httplib_SOURCE_DIR} ${json_SOURCE_DIR}/include)
 target_compile_features(ocldaq PUBLIC cxx_std_20)
@@ -84,7 +88,9 @@ add_executable(ocldaq-readout readout/main.cpp)
 target_link_libraries(ocldaq-readout PRIVATE ocldaq)
 add_executable(ocldaq-inspect tools/inspect.cpp)
 target_link_libraries(ocldaq-inspect PRIVATE ocldaq)
-install(TARGETS ocldaq-readout ocldaq-inspect)
+add_executable(ocldaq-storage storage/main.cpp)
+target_link_libraries(ocldaq-storage PRIVATE ocldaq)
+install(TARGETS ocldaq-readout ocldaq-inspect ocldaq-storage)
 
 if(OCLDAQ_WITH_ONLINE)
   add_library(ocldaq-sort STATIC
@@ -112,12 +118,13 @@ add_executable(ocldaq-tests
   tests/test_scope.cpp
   tests/test_service.cpp
   tests/test_settings.cpp
+  tests/test_storage.cpp
   tests/test_time_sorter.cpp
   tests/test_trace_monitor.cpp)
 target_include_directories(ocldaq-tests PRIVATE ${doctest_SOURCE_DIR}/doctest
   ${httplib_SOURCE_DIR} ${json_SOURCE_DIR}/include)
 target_link_libraries(ocldaq-tests PRIVATE ocldaq)
-foreach(suite event_stream format run scope service settings time_sorter trace_monitor)
+foreach(suite event_stream format run scope service settings storage time_sorter trace_monitor)
   add_test(NAME ${suite} COMMAND ocldaq-tests --test-suite=${suite})
 endforeach()
 add_test(NAME sorting_speed COMMAND ocldaq-tests --no-skip --success
@@ -166,5 +173,5 @@ if(GO_PROGRAM)
   add_test(NAME control COMMAND ${GO_PROGRAM} test -count=1 ./...
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/control)
   set_tests_properties(control PROPERTIES
-    ENVIRONMENT "OCLDAQ_READOUT=$<TARGET_FILE:ocldaq-readout>;OCLDAQ_ONLINE=$<$<BOOL:${OCLDAQ_WITH_ONLINE}>:$<PATH:APPEND,${CMAKE_CURRENT_BINARY_DIR},ocldaq-online>>")
+    ENVIRONMENT "OCLDAQ_READOUT=$<TARGET_FILE:ocldaq-readout>;OCLDAQ_STORAGE=$<TARGET_FILE:ocldaq-storage>;OCLDAQ_ONLINE=$<$<BOOL:${OCLDAQ_WITH_ONLINE}>:$<PATH:APPEND,${CMAKE_CURRENT_BINARY_DIR},ocldaq-online>>")
 endif()

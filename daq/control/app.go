@@ -30,6 +30,7 @@ type App struct {
 	history   *History
 	online    *Online
 	logbook   *Logbook // nil if there is none
+	storage   *Storage // the same
 	templates map[string]*template.Template
 }
 
@@ -41,6 +42,7 @@ type Page struct {
 	Alerts []Alert
 	// Of the messages to the logbook.
 	Logbook LogbookStatus
+	Storage StorageStatus // only for the run page
 	Data    any
 }
 
@@ -48,8 +50,8 @@ type Alert struct{ Kind, Text string } // Kind: ok, warn or error
 
 const stateOffline = "offline" // no contact with the readout
 
-func NewApp(readout *Readout, history *History, online *Online, logbook *Logbook) *App {
-	app := &App{readout: readout, history: history, online: online, logbook: logbook, templates: map[string]*template.Template{}}
+func NewApp(readout *Readout, history *History, online *Online, logbook *Logbook, storage *Storage) *App {
+	app := &App{readout: readout, history: history, online: online, logbook: logbook, storage: storage, templates: map[string]*template.Template{}}
 	for _, name := range []string{"run", "settings", "history", "message", "scope", "histograms", "logbook"} {
 		app.templates[name] = template.Must(template.New("").Funcs(templateFunctions).
 			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html"))
@@ -260,7 +262,7 @@ func (a *App) runPage(w http.ResponseWriter, r *http.Request) {
 		alerts = append(alerts, Alert{"error", sentence(err)})
 	}
 	data.HasSettings = newest != ""
-	a.render(w, r, http.StatusOK, "run", Page{Title: "Run", Status: status, Alerts: alerts, Data: data})
+	a.render(w, r, http.StatusOK, "run", Page{Title: "Run", Status: status, Alerts: alerts, Storage: a.storage.Status(r.Context()), Data: data})
 }
 
 // live gives the part of the run page that is updated every second. If the
@@ -271,7 +273,7 @@ func (a *App) live(w http.ResponseWriter, r *http.Request) {
 	if status.State != r.URL.Query().Get("state") {
 		w.Header().Set("HX-Refresh", "true")
 	}
-	a.execute(w, http.StatusOK, "run", "live", Page{Status: status})
+	a.execute(w, http.StatusOK, "run", "live", Page{Status: status, Storage: a.storage.Status(r.Context())})
 }
 
 func (a *App) badge(w http.ResponseWriter, r *http.Request) {

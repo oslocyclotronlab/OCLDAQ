@@ -18,15 +18,22 @@
 | Service | Language | Task | State |
 |---|---|---|---|
 | `readout` | C++ | The only program that touches the hardware; one per crate | Done, without hardware |
-| `storage` | C++ | Files, checksums | Not started; `readout` writes the files |
+| `storage` | C++ | Copies the files to another computer, checksums | Done, without hardware; optional |
 | `online` | C++ | The sort from XIA2tree, live histograms | Done, without hardware |
 | `control` | Go | Web interface, run control, settings history, elogNG | Done, without login |
 
-One file will say where each service runs; by default everything is on
-localhost. Data to `storage` is acknowledged, and kept on a local disk if the
-network fails. Data to `online` and the scope can be dropped, so they can never
+Each program has options for the addresses of the others; by default everything
+is on localhost. Data to `online` and the scope can be dropped, so they can never
 slow down the recording. Messages to elogNG are queued, so a run never waits for
 the logbook.
+
+`readout` always writes the files on its own disk. `storage` asks for the parts it
+does not have yet, also during a run, and writes the same files. So the recording
+does not depend on the network, and nobody has to remember what was sent: the size
+of a file tells where to continue. Each part has a checksum on the way, and is on
+the disk before the next one is asked for. When the run has ended and everything is
+there, the checksums of the files are written to `<run>.sha256`. A run with the
+same name but another start time is never overwritten.
 
 `online` gets the events from `GET /api/stream` of the readout: the file header
 at the start of a run, then blocks of events in the order they are written, and
@@ -216,6 +223,8 @@ From its source code and simulated modules, not yet from hardware:
     XIAonline. Is any data skipped at the highest rate?
 14. Pull out the network cable to elogNG during a run. The entry must come when the
     cable is back.
+15. Do the same with the cable to the storage computer. The run must go on, and the
+    copy must be complete afterwards. Can the network follow at the highest rate?
 
 ## Order of work
 
@@ -229,7 +238,7 @@ From its source code and simulated modules, not yet from hardware:
 4. `online`: receive data, sort with XIA2tree, and show histograms in the browser.
    **Done, without hardware.**
 5. Entries in elogNG. **Done**, tested with a local elogNG.
-6. `storage` on another computer.
+6. `storage` on another computer. **Done**, not tested between two computers.
 7. Check at the lab next to the current system, then retire the old programs.
 
 ## Later: Rev H

@@ -1,5 +1,7 @@
 #include "readout/http_api.h"
 
+#include "format/checksum.h"
+#include "readout/run_folders.h"
 #include "readout/scope.h"
 #include "readout/service.h"
 
@@ -326,6 +328,40 @@ HttpApi::HttpApi(Service &service, const std::string &host, int port)
             throw std::invalid_argument("there is no run with the name " + name);
         response.set_content(std::string(std::istreambuf_iterator<char>(file), {}),
                              "application/yaml");
+    });
+    get("/api/files", [&service] {
+        const auto status = service.status(); // before the files, see listRunFolders()
+        const bool active = status.state == State::running || status.state == State::stopping;
+        json runs = json::array();
+        for (const auto &run : listRunFolders(service.directory(), active ? status.runName : "")) {
+            json files = json::array();
+            for (const auto &file : run.files)
+                files.push_back({{"name", file.name}, {"bytes", file.bytes}});
+            runs.push_back({{"name", run.name},
+                            {"active", run.active},
+                            {"modified", run.modified},
+                            {"files", files}});
+        }
+        return json{{"is_storage", std::filesystem::exists(service.directory() / storageLockFile)},
+                    {"runs", runs}};
+    });
+    server.Get("/api/file", [&service](const Request &request, Response &response) {
+        const auto position = [&request](const char *name) {
+            const std::string text = request.get_param_value(name);
+            if (text.empty() || text.size() > 18 ||
+                !std::all_of(text.begin(), text.end(),
+                             [](unsigned char c) { return std::isdigit(c); }))
+                throw std::invalid_argument(std::string(name) + " must be a number");
+            return std::stoull(text);
+        };
+        const std::string run = request.get_param_value("run");
+        const std::string file = request.get_param_value("file");
+        if (!isRunFile(run, file))
+            throw std::invalid_argument("this is not a file of a run");
+        const auto part =
+            readPart(service.directory() / run / file, position("from"), position("bytes"));
+        response.set_header("X-Crc32", std::to_string(crc32(part)));
+        response.set_content(part, "application/octet-stream");
     });
     server.Get("/api/stream", [&service](const Request &, Response &response) {
         const auto listener = service.events().listen();

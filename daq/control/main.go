@@ -21,15 +21,16 @@ func main() {
 	readout := flag.String("readout", "http://127.0.0.1:32020", "address of ocldaq-readout")
 	online := flag.String("online", "http://127.0.0.1:32022", "address of ocldaq-online, for the histograms")
 	logbook := flag.String("logbook", "", "file that describes the logbook in elogNG (see daq/README.md); empty for none")
+	storage := flag.String("storage", "", "address of ocldaq-storage, e.g. http://192.168.0.20:32023; empty for none")
 	settings := flag.String("settings", "settings", "folder with all versions of the settings")
 	flag.Parse()
-	if err := run(*listen, *readout, *online, *logbook, *settings); err != nil {
+	if err := run(*listen, *readout, *online, *logbook, *storage, *settings); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, readout, online, logbookFile, settings string) error {
+func run(listen, readout, online, logbookFile, storageAddress, settings string) error {
 	history, err := OpenHistory(settings)
 	if err != nil {
 		return err
@@ -40,7 +41,11 @@ func run(listen, readout, online, logbookFile, settings string) error {
 			return err
 		}
 	}
-	app := NewApp(NewReadout(readout), history, NewOnline(online), logbook)
+	var storage *Storage
+	if storageAddress != "" {
+		storage = NewStorage(storageAddress)
+	}
+	app := NewApp(NewReadout(readout), history, NewOnline(online), logbook, storage)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
