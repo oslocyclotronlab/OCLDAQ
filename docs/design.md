@@ -20,7 +20,7 @@
 | `readout` | C++ | The only program that touches the hardware; one per crate | Done, without hardware |
 | `storage` | C++ | Copies the files to another computer, checksums | Done, without hardware; optional |
 | `online` | C++ | The sort from XIA2tree, live histograms | Done, without hardware |
-| `control` | Go | Web interface, run control, settings history, elogNG | Done, without login |
+| `control` | Go | Web interface, run control, settings history, rates, elogNG | Done, without login |
 
 Each program has options for the addresses of the others; by default everything
 is on localhost. Data to `online` and the scope can be dropped, so they can never
@@ -172,6 +172,18 @@ From its source code and simulated modules, not yet from hardware:
 - **Removed parameters.** `MODULE_CSRA` and `CHANNEL_CSRB` no longer exist.
 - **JSON.** The SDK can only load settings from JSON. We give it an empty list,
   which means defaults, and write the values from our YAML file afterwards.
+- **List-mode data.** The SDK has one thread per module, which moves the data from
+  the module to a queue in memory; `readFifo()` only takes it from there. So we
+  use this in every run, and it can be tuned under `fifo` in the settings. Its
+  counters give the data rate of each module, the data that waits in memory,
+  how often the FIFO of the module was full, and what was dropped. The page
+  “Rates” shows them. The counter `overflows` is never changed by SDK 5.3.0.
+- **Bandwidth.** The SDK also measures the data rate itself (`PixieSysControlGet`,
+  `module.<slot>.run.bandwidth`), but only updates it when data arrives, so it
+  does not go to 0 when the data stops. We calculate it from the counters.
+- **No faster count rates.** The count rates per channel are not part of this; they
+  are still read from the module's own counters with
+  `Pixie16ReadStatisticsFromModule`.
 - **Slow offsets.** Every change of a `VOFFSET` sets all offsets in the module, at
   6 ms each: about 1.5 s to change all 16 channels of a module, and 6 s for 32.
 
@@ -203,7 +215,8 @@ From its source code and simulated modules, not yet from hardware:
    values in the current system.
 2. Take a run with a pulser in several modules. Are the times equal, and is the
    number of late events 0?
-3. Record at the highest rate for an hour. Do the FIFO counters stay at 0?
+3. Record at the highest rate for an hour. Do “FIFO full” and “Dropped” on the page
+   “Rates” stay at 0, and is little data waiting in memory?
 4. Convert an old `settings.set`. The SDK has a tool for it that we have not
    been able to test.
 5. Switch the crate off during a run. Is the data up to then saved?

@@ -36,7 +36,12 @@ struct ChannelStatistics {
 struct ModuleStatistics {
     double realTime = 0; // s
     std::vector<ChannelStatistics> channels;
+    // The way of the list-mode data in this run: from the module to memory by a
+    // thread of the PixieSDK, and from there to us by readFifo().
+    uint64_t bytesFromModule = 0;
+    uint64_t bytesTaken = 0;
     // Events or data may be missing from the file if any of these is not 0.
+    // PixieSDK 5.3 never counts fifoOverflows; fifoDropped is in words.
     uint64_t fifoOverflows = 0;
     uint64_t fifoDropped = 0;
     uint64_t hardwareFifoOverflows = 0;

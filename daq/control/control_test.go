@@ -320,10 +320,15 @@ func startWithLogbook(t *testing.T, logbook *Logbook) *browser {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := NewApp(NewReadout("http://"+address), history, NewOnline("http://"+onlineAddress), logbook, nil)
+	rates, err := OpenRates(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp(NewReadout("http://"+address), history, NewOnline("http://"+onlineAddress), logbook, nil, rates)
 	ctx, cancel := context.WithCancel(t.Context())
 	var watching sync.WaitGroup
 	watching.Go(func() { app.WatchSettings(ctx) })
+	watching.Go(func() { app.WatchRates(ctx) })
 	if logbook != nil {
 		watching.Go(func() { app.WatchRuns(ctx) })
 		watching.Go(func() { logbook.Deliver(ctx) })
@@ -569,7 +574,7 @@ func TestAllLinksWork(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/settings/2", "/settings/5", "/settings/2/channel", "/scope/2/0/energy", "/history", "/histograms", "/logbook"} {
+	for _, path := range []string{"/settings/2", "/settings/5", "/settings/2/channel", "/scope/2/0/energy", "/history", "/histograms", "/logbook", "/rates"} {
 		if !seen[path] {
 			t.Errorf("there is no link to %s", path)
 		}
@@ -580,7 +585,7 @@ func TestAllLinksWork(t *testing.T) {
 
 func TestOtherWebSitesAreRefused(t *testing.T) {
 	history, _ := OpenHistory(t.TempDir())
-	app := NewApp(NewReadout("http://127.0.0.1:1"), history, NewOnline("http://127.0.0.1:1"), nil, nil)
+	app := NewApp(NewReadout("http://127.0.0.1:1"), history, NewOnline("http://127.0.0.1:1"), nil, nil, nil)
 	request := httptest.NewRequest(http.MethodPost, "/run/stop", nil)
 	request.Header.Set("Sec-Fetch-Site", "cross-site")
 	response := httptest.NewRecorder()
@@ -592,7 +597,7 @@ func TestOtherWebSitesAreRefused(t *testing.T) {
 
 func TestPagesWithoutReadout(t *testing.T) {
 	history, _ := OpenHistory(t.TempDir())
-	app := NewApp(NewReadout("http://127.0.0.1:1"), history, NewOnline("http://127.0.0.1:1"), nil, nil)
+	app := NewApp(NewReadout("http://127.0.0.1:1"), history, NewOnline("http://127.0.0.1:1"), nil, nil, nil)
 	for _, path := range []string{"/", "/live", "/badge", "/settings", "/settings/2/energy", "/history", "/scope", "/scope/2/0/adc", "/scope/2/0/adc/data"} {
 		response := httptest.NewRecorder()
 		app.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

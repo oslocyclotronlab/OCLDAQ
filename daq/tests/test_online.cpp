@@ -141,6 +141,9 @@ TEST_CASE("the histograms follow the runs of the readout")
     };
     REQUIRE(waitFor([&] { return follower.status().connected; }));
     CHECK(get("/api/histograms").empty());
+    const auto detectors = get("/api/detectors");
+    CHECK(detectors.size() == 48);
+    CHECK(detectors[17] == json{{"crate", 0}, {"slot", 3}, {"channel", 1}, {"type", "deDet"}, {"id", 1}});
     CHECK(get("/api/histogram?id=x")["error"] == "there are no histograms yet");
     CHECK(client.Post("/api/start-again", "{}", "application/json")->status == 400);
 

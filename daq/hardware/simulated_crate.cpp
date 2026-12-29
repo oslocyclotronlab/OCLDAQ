@@ -111,6 +111,7 @@ void SimulatedCrate::writeChannelParameter(int module, int channel, const std::s
 void SimulatedCrate::startRun()
 {
     fifos.assign(moduleList.size(), {});
+    wordsTaken.assign(moduleList.size(), 0);
     counts.clear();
     for (const auto &module : moduleList)
         counts.emplace_back(size_t(module.channels), 0);
@@ -228,6 +229,7 @@ size_t SimulatedCrate::readFifo(int module, std::vector<uint32_t> &data)
     const auto end = fifo.begin() + std::ptrdiff_t(words);
     data.insert(data.end(), fifo.begin(), end);
     fifo.erase(fifo.begin(), end);
+    wordsTaken[size_t(module)] += words;
     return words;
 }
 
@@ -239,6 +241,9 @@ ModuleStatistics SimulatedCrate::statistics(int module)
         const double rate = now > 0 ? double(count) / now : 0;
         result.channels.push_back({now, rate, rate});
     }
+    result.bytesTaken = wordsTaken.at(size_t(module)) * sizeof(uint32_t);
+    result.bytesFromModule =
+        result.bytesTaken + fifos.at(size_t(module)).size() * sizeof(uint32_t);
     return result;
 }
 

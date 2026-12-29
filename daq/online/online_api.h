@@ -2,6 +2,8 @@
 // All data is JSON; errors are {"error": "..."}.
 //
 //   GET  /api/status           which run is sorted, and how it goes
+//   GET  /api/detectors        [{"crate", "slot", "channel", "type", "id"}], from the
+//                              calibration file
 //   GET  /api/histograms       a list of all histograms
 //   GET  /api/histogram?id=ID  the counts. Optional: xfrom, xto, yfrom, yto (only a
 //                              part), xbins, ybins (add up bins until there are at

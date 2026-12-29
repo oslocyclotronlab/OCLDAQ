@@ -280,6 +280,8 @@ ModuleStatistics PixieCrate::statistics(int module)
 
     module_fifo_stats fifo{};
     check("PixieReadRunFifoStats", PixieReadRunFifoStats(number, &fifo));
+    result.bytesFromModule = fifo.dma_in;
+    result.bytesTaken = fifo.out;
     result.fifoOverflows = fifo.overflows;
     result.fifoDropped = fifo.dropped;
     result.hardwareFifoOverflows = fifo.hw_overflows;

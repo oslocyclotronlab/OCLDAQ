@@ -5,6 +5,7 @@
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
+#include <yaml-cpp/yaml.h>
 
 #include <filesystem>
 #include <fstream>
@@ -140,6 +141,19 @@ OnlineApi::OnlineApi(Follower &follower, const std::string &host, int port)
 
     server.Get("/api/status", [&follower, answer](const Request &, Response &response) {
         answer(response, toJson(follower.status()));
+    });
+    server.Get("/api/detectors", [&follower, answer](const Request &, Response &response) {
+        json list = json::array();
+        const auto file = YAML::LoadFile(follower.sortOptions().calibration);
+        for (const auto &crate : file["setup"]["crates"])
+            for (const auto &slot : crate["slots"])
+                for (const auto &detector : slot["detectors"])
+                    list.push_back({{"crate", crate["crate"].as<int>()},
+                                    {"slot", slot["slot"].as<int>()},
+                                    {"channel", detector["channel"].as<int>()},
+                                    {"type", detector["type"].as<std::string>()},
+                                    {"id", detector["detectorID"].as<int>()}});
+        answer(response, list);
     });
     server.Get("/api/histograms", [&follower, answer](const Request &, Response &response) {
         json list = json::array();

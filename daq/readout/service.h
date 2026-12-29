@@ -51,6 +51,15 @@ struct ChannelRates {
     double output = 0; // 1/s
 };
 
+// The data of one module on its way to the disk.
+struct DataFlow {
+    double bytesPerSecond = 0; // from the module
+    uint64_t waitingBytes = 0; // read by the PixieSDK, but not yet by us
+    // Since the start of the run. Data may be missing if they are not 0.
+    uint64_t hardwareOverflows = 0; // how often the FIFO in the module was full
+    uint64_t droppedBytes = 0;      // because there was no memory left
+};
+
 // From the newest histogram run, or the one in progress.
 struct EnergyHistograms {
     int slot = -1; // -1 if there has been none
@@ -72,6 +81,7 @@ struct ServiceStatus {
     double eventsPerSecond = 0;
     // Per module: in a run over the last seconds, afterwards over the whole run.
     std::vector<std::vector<ChannelRates>> rates;
+    std::vector<DataFlow> flow;
     std::optional<RunResult> lastRun; // empty until a run has ended
 };
 
@@ -160,7 +170,9 @@ private:
     TraceMonitor traces; // these two have their own mutex
     EventStream stream;
     std::atomic<bool> stopRequested = false;
-    std::vector<ModuleStatistics> previousStatistics; // only used by the thread
+    // Only used by the thread.
+    std::vector<ModuleStatistics> previousStatistics;
+    std::chrono::steady_clock::time_point previousTime;
     std::condition_variable wakeUp;
     std::thread thread; // last, so that everything else exists when it starts
 };

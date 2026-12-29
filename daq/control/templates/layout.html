@@ -26,6 +26,7 @@
       <ul class="tree"><li><a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Run</a></li>
         <li><a href="/scope"{{if hasPrefix .Path "/scope"}} aria-current="page"{{end}}>Scope</a></li>
         <li><a href="/histograms"{{if hasPrefix .Path "/histograms"}} aria-current="page"{{end}}>Histograms</a></li>
+        <li><a href="/rates"{{if hasPrefix .Path "/rates"}} aria-current="page"{{end}}>Rates</a></li>
         <li><a href="/logbook"{{if hasPrefix .Path "/logbook"}} aria-current="page"{{end}}>Logbook{{with .Logbook.Problems}} <span class="badge danger">{{.}}</span>{{end}}</a></li></ul>
       <h2 class="registers">Settings</h2>
       <ul class="tree">

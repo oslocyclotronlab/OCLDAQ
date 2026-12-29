@@ -44,6 +44,7 @@ type Status struct {
 
 type Module struct {
 	Slot        int
+	Crate       int
 	Revision    string
 	ADCMsps     int `json:"adc_msps"`
 	ADCBits     int `json:"adc_bits"`
@@ -52,7 +53,16 @@ type Module struct {
 	Firmware    uint32
 	InputRates  []float64 `json:"input_rates"`
 	OutputRates []float64 `json:"output_rates"`
+
+	// The list-mode data on its way from the module.
+	BytesPerSecond    float64 `json:"bytes_per_second"`
+	WaitingBytes      uint64  `json:"waiting_bytes"`
+	HardwareOverflows uint64  `json:"hardware_overflows"`
+	DroppedBytes      uint64  `json:"dropped_bytes"`
 }
+
+// DataLost tells if data may be missing in this run.
+func (m Module) DataLost() bool { return m.HardwareOverflows > 0 || m.DroppedBytes > 0 }
 
 type Settings struct {
 	Version uint64           `json:"version"`

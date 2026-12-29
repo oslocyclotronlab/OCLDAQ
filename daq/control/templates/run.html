@@ -58,6 +58,7 @@
 {{- with .Status}}
 {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
 {{with .Note}}<div class="alert alert-warn" role="status">{{.}}</div>{{end}}
+{{if eq .State "running"}}{{range .Modules}}{{if .DataLost}}<div class="alert alert-error" role="alert">Data from slot {{.Slot}} is being lost, because it comes too fast. See <a href="/rates?show=data">data rates</a>.</div>{{end}}{{end}}{{end}}
 {{with .LastRun}}{{range .Warnings}}<div class="alert alert-warn" role="status">{{.}}</div>{{end}}{{end}}{{end}}
 {{with .Storage}}{{if .Used}}
 {{if .Offline}}<div class="alert alert-warn" role="status">Storage: {{.Offline}} The runs are saved here, and copied when it is back.</div>

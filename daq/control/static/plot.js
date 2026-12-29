@@ -13,6 +13,23 @@
     return { list: list, digits: Math.min(9, Math.max(0, -Math.floor(Math.log10(step) + 1e-9))) };
   }
 
+  // For x in seconds since 1970: marks at round times, in local time.
+  function timeTicks(from, to, count) {
+    var step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800]
+      .find(function (s) { return (to - from) / s <= count; }) || 604800;
+    var shift = -60 * new Date(from * 1000).getTimezoneOffset(), list = [];
+    for (var i = Math.ceil((from + shift) / step); i * step - shift <= to; ++i) list.push(i * step - shift);
+    return { list: list, step: step };
+  }
+  function clock(seconds, step) {
+    var date = new Date(seconds * 1000);
+    function two(n) { return String(n).padStart(2, "0"); }
+    var time = two(date.getHours()) + ":" + two(date.getMinutes());
+    if (step < 60) return time + ":" + two(date.getSeconds());
+    if (step >= 86400 || time === "00:00") return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    return time;
+  }
+
   function text(value) {
     if (Number.isInteger(value)) return String(value);
     return Math.abs(value) >= 0.01 ? value.toFixed(2) : value.toPrecision(3);
@@ -33,7 +50,8 @@
     this.draw();
   };
 
-  // options: xLabel, yLabel, small (no labels on the axes)
+  // options: xLabel, yLabel, small (no labels on the axes), time (x is in seconds
+  // since 1970), value (writes a y value)
   function Plot(canvas, view, options) {
     this.canvas = canvas;
     this.view = view;
@@ -122,7 +140,7 @@
       c.lineWidth = 1;
       c.textBaseline = "middle";
       c.textAlign = "right";
-      var axis = ticks(low, high, Math.max(2, Math.floor((bottom - top) / 40)));
+      var axis = ticks(low, high, Math.max(3, Math.floor((bottom - top) / 40)));
       if (log) {
         axis = { list: [], digits: 0 };
         for (var decade = Math.ceil(Math.log10(low)); Math.pow(10, decade) <= high; ++decade)
@@ -135,10 +153,11 @@
       });
       c.textBaseline = "top";
       c.textAlign = "center";
-      axis = ticks(from, to, Math.max(2, Math.floor((right - left) / 110)));
+      var wanted = Math.max(2, Math.floor((right - left) / (this.options.time ? 70 : 110))), time = this.options.time;
+      axis = time ? timeTicks(from, to, wanted) : ticks(from, to, wanted);
       var free = right - c.measureText(this.options.xLabel).width - 8; // the unit is there
       axis.list.forEach(function (value) {
-        var label = value.toFixed(axis.digits);
+        var label = time ? clock(value, axis.step) : value.toFixed(axis.digits);
         if (px(value) + c.measureText(label).width / 2 < free) c.fillText(label, px(value), bottom + 8);
       });
       c.textAlign = "right";
@@ -176,10 +195,12 @@
         return;
       }
       c.beginPath();
-      var half = series.shape === "steps" && series.x.length > 1 ? (series.x[1] - series.x[0]) / 2 : 0;
+      var gap = true, half = series.shape === "steps" && series.x.length > 1 ? (series.x[1] - series.x[0]) / 2 : 0;
       for (i = range[0]; i <= range[1]; ++i) {
         var y = series.y[i];
-        if (Number.isNaN(y)) continue; // only at the start of a filter
+        if (Number.isNaN(y)) { gap = true; continue; } // no run, or the start of a filter
+        if (gap) c.moveTo(px(series.x[i] - half), py(y));
+        gap = false;
         if (half) c.lineTo(px(series.x[i] - half), py(y));
         c.lineTo(px(series.x[i] + half), py(y));
       }
@@ -200,13 +221,14 @@
     var first = this.data.series[0], range = this.visible(first.x), nearest = range[0], cursor = this.view.cursor;
     for (var i = range[0]; i <= range[1]; ++i)
       if (Math.abs(first.x[i] - cursor) < Math.abs(first.x[nearest] - cursor)) nearest = i;
-    var x = first.x[nearest], at = px(x), parts = [text(x) + " " + this.options.xLabel];
+    var options = this.options, written = options.value || text;
+    var x = first.x[nearest], at = px(x), parts = [options.time ? new Date(x * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : text(x) + " " + options.xLabel];
     c.strokeStyle = color("--text-muted");
     c.lineWidth = 1;
     c.beginPath(); c.moveTo(at, top); c.lineTo(at, bottom); c.stroke();
     this.data.series.forEach(function (series) {
       if (series.x !== first.x || Number.isNaN(series.y[nearest])) return;
-      parts.push((series.name ? series.name + " " : "") + text(series.y[nearest]));
+      parts.push((series.name ? series.name + " " : "") + written(series.y[nearest]));
       c.fillStyle = color(series.color);
       c.strokeStyle = color("--surface");
       c.lineWidth = 2;

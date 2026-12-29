@@ -43,6 +43,7 @@ public:
 
     FollowerStatus status() const;
     // The histograms of this run or the last one. Empty if there are none.
+    const SortOptions &sortOptions() const { return options; }
     std::shared_ptr<LiveSort> sort() const;
     // Empties the histograms and reads the calibration file again. Throws
     // std::invalid_argument if there is no run.

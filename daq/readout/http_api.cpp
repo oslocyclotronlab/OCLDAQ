@@ -52,7 +52,10 @@ json toJson(const ServiceStatus &status, const std::filesystem::path &directory)
                 input.push_back(rate.input);
                 output.push_back(rate.output);
             }
+        const auto number = size_t(module.number);
+        const auto flow = number < status.flow.size() ? status.flow[number] : DataFlow{};
         modules.push_back({{"slot", module.slot},
+                           {"crate", module.crateId},
                            {"revision", std::string(1, char('A' + module.revision - 10))},
                            {"adc_msps", module.adcMsps},
                            {"adc_bits", module.adcBits},
@@ -60,7 +63,11 @@ json toJson(const ServiceStatus &status, const std::filesystem::path &directory)
                            {"serial", module.serial},
                            {"firmware", module.firmware},
                            {"input_rates", input},
-                           {"output_rates", output}});
+                           {"output_rates", output},
+                           {"bytes_per_second", flow.bytesPerSecond},
+                           {"waiting_bytes", flow.waitingBytes},
+                           {"hardware_overflows", flow.hardwareOverflows},
+                           {"dropped_bytes", flow.droppedBytes}});
     }
     json result = {{"state", stateName(status.state)},
                    {"error", status.error},

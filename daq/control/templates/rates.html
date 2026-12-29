@@ -1,0 +1,35 @@
+{{define "content"}}{{$d := .Data}}
+<div class="page-head"><h1>Rates</h1></div>
+<nav class="tabs" aria-label="What to show">
+  <a href="/rates?time={{$d.Time}}{{if $d.Output}}&rate=out{{end}}"{{if not $d.Show}} aria-current="page"{{end}}>All detectors</a>
+  {{range $d.Types}}<a href="/rates?show={{.}}&time={{$d.Time}}{{if $d.Output}}&rate=out{{end}}"{{if eq . $d.Show}} aria-current="page"{{end}}>{{.}}</a>{{end}}
+  <a href="/rates?show=data&time={{$d.Time}}"{{if $d.IsData}} aria-current="page"{{end}}>Data rates</a>
+</nav>
+<section class="card" id="rates" data-show="{{$d.Show}}" data-time="{{$d.Time}}" data-rate="{{if $d.Output}}out{{else}}in{{end}}"><div class="card-body">
+  <div class="scope-tools">
+    <span class="segmented" role="group" aria-label="Time">{{range $d.Times}}<a href="/rates?show={{$d.Show}}&time={{.ID}}{{if $d.Output}}&rate=out{{end}}"{{if eq .ID $d.Time}} aria-current="true"{{end}}>{{.Title}}</a>{{end}}</span>
+    {{if not $d.IsData}}<span class="segmented" role="group" aria-label="Rate">
+      <a href="/rates?show={{$d.Show}}&time={{$d.Time}}" title="Input count rate: all pulses that the module saw"{{if not $d.Output}} aria-current="true"{{end}}>Triggers</a><a href="/rates?show={{$d.Show}}&time={{$d.Time}}&rate=out" title="Output count rate: the events that were recorded"{{if $d.Output}} aria-current="true"{{end}}>Events</a></span>{{end}}
+    <button type="button" data-scope="whole" disabled>Zoom out</button>
+    <label class="small"><input type="checkbox" data-scope="same" autocomplete="off"> Same scale</label>
+    <a class="btn ghost" href="/rates/file?show={{$d.Show}}&time={{$d.Time}}{{if $d.Output}}&rate=out{{end}}" download>Save as CSV</a>
+  </div>
+  <p class="scope-message small" role="status">&nbsp;</p>
+  <div class="rate-plots"></div>
+  <p class="muted small">{{if $d.IsData}}MB per second from each module.{{else}}Counts per second{{if not $d.Show}}, added up for all detectors of a type. Click on a name to see each of them{{end}}.{{end}} A dashed line is the start of a run. Drag across a plot to zoom in, and double-click to zoom out.</p>
+  {{if and (not $d.Named) (not $d.IsData)}}<p class="muted small">The detectors get names when <code>ocldaq-online</code> runs: they are in its calibration file.</p>{{end}}
+</div></section>
+<section><h2>Modules</h2>{{template "modules" .}}</section>
+<script src="/static/plot.js" defer></script>
+<script src="/static/panel.js" defer></script>
+<script src="/static/rates.js" defer></script>
+{{end}}
+
+{{define "modules"}}<div id="modules" hx-get="/rates/modules" hx-trigger="every 1s" hx-swap="outerHTML">
+{{- $running := eq .Status.State "running"}}
+<div class="table-wrap"><table class="list"><thead><tr><th>Module</th><th class="num">{{if $running}}Data rate{{else}}Average data rate{{end}}</th><th class="num" title="Read by the PixieSDK, but not by us yet">Waiting in memory</th><th class="num" title="How often the memory in the module was full">FIFO full</th><th class="num" title="Because there was no memory left in the computer">Dropped</th><th>State</th></tr></thead><tbody>
+{{range .Status.Modules}}<tr><td>Slot {{.Slot}} <span class="muted small">Rev {{.Revision}}, {{.ADCMsps}} MSPS</span></td>
+  <td class="num">{{printf "%.2f" (megabytes .BytesPerSecond)}} MB/s</td><td class="num">{{bytes .WaitingBytes}}</td><td class="num">{{count .HardwareOverflows}}</td><td class="num">{{bytes .DroppedBytes}}</td>
+  <td>{{if .DataLost}}<span class="badge danger">data lost</span>{{else}}<span class="badge{{if $running}} ok{{end}}">{{if $running}}good{{else}}no run{{end}}</span>{{end}}</td></tr>
+{{else}}<tr><td colspan="6" class="empty">The modules are not booted</td></tr>{{end}}
+</tbody></table></div></div>{{end}}

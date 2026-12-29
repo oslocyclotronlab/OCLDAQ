@@ -22,15 +22,16 @@ func main() {
 	online := flag.String("online", "http://127.0.0.1:32022", "address of ocldaq-online, for the histograms")
 	logbook := flag.String("logbook", "", "file that describes the logbook in elogNG (see daq/README.md); empty for none")
 	storage := flag.String("storage", "", "address of ocldaq-storage, e.g. http://192.168.0.20:32023; empty for none")
+	rates := flag.String("rates", "rates", "folder with the count rates of the last days")
 	settings := flag.String("settings", "settings", "folder with all versions of the settings")
 	flag.Parse()
-	if err := run(*listen, *readout, *online, *logbook, *storage, *settings); err != nil {
+	if err := run(*listen, *readout, *online, *logbook, *storage, *rates, *settings); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, readout, online, logbookFile, storageAddress, settings string) error {
+func run(listen, readout, online, logbookFile, storageAddress, ratesFolder, settings string) error {
 	history, err := OpenHistory(settings)
 	if err != nil {
 		return err
@@ -45,7 +46,11 @@ func run(listen, readout, online, logbookFile, storageAddress, settings string) 
 	if storageAddress != "" {
 		storage = NewStorage(storageAddress)
 	}
-	app := NewApp(NewReadout(readout), history, NewOnline(online), logbook, storage)
+	rates, err := OpenRates(ratesFolder)
+	if err != nil {
+		return err
+	}
+	app := NewApp(NewReadout(readout), history, NewOnline(online), logbook, storage, rates)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -59,6 +64,7 @@ func run(listen, readout, online, logbookFile, storageAddress, settings string) 
 	log.Printf("Web interface: http://%s", listener.Addr())
 
 	go app.WatchSettings(ctx)
+	go app.WatchRates(ctx)
 	if logbook != nil {
 		go logbook.Deliver(ctx)
 		go app.WatchRuns(ctx)

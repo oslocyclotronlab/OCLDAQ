@@ -31,6 +31,7 @@ type App struct {
 	online    *Online
 	logbook   *Logbook // nil if there is none
 	storage   *Storage // the same
+	rates     *Rates
 	templates map[string]*template.Template
 }
 
@@ -50,9 +51,9 @@ type Alert struct{ Kind, Text string } // Kind: ok, warn or error
 
 const stateOffline = "offline" // no contact with the readout
 
-func NewApp(readout *Readout, history *History, online *Online, logbook *Logbook, storage *Storage) *App {
-	app := &App{readout: readout, history: history, online: online, logbook: logbook, storage: storage, templates: map[string]*template.Template{}}
-	for _, name := range []string{"run", "settings", "history", "message", "scope", "histograms", "logbook"} {
+func NewApp(readout *Readout, history *History, online *Online, logbook *Logbook, storage *Storage, rates *Rates) *App {
+	app := &App{readout: readout, history: history, online: online, logbook: logbook, storage: storage, rates: rates, templates: map[string]*template.Template{}}
+	for _, name := range []string{"run", "settings", "history", "message", "scope", "histograms", "logbook", "rates"} {
 		app.templates[name] = template.Must(template.New("").Funcs(templateFunctions).
 			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html"))
 	}
@@ -77,6 +78,10 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /scope/{slot}/{channel}/{kind}", a.scopePage)
 	mux.HandleFunc("GET /scope/{slot}/{channel}/{kind}/data", a.scopeMeasure)
 	mux.HandleFunc("POST /scope/{slot}/{channel}/{kind}/{action}", a.scopeAction)
+	mux.HandleFunc("GET /rates", a.ratesPage)
+	mux.HandleFunc("GET /rates/data", a.ratesData)
+	mux.HandleFunc("GET /rates/file", a.ratesFile)
+	mux.HandleFunc("GET /rates/modules", a.rateModules)
 	mux.HandleFunc("GET /histograms", a.histogramPage)
 	mux.HandleFunc("GET /histograms/status", a.histogramStatus)
 	mux.HandleFunc("GET /histograms/data", a.histogramData)

@@ -38,6 +38,20 @@ std::vector<std::vector<ChannelRates>> averageRates(const std::vector<ModuleStat
     return rates;
 }
 
+DataFlow dataFlow(const ModuleStatistics &now, uint64_t bytesBefore, double seconds)
+{
+    DataFlow flow;
+    if (seconds > 0 && now.bytesFromModule >= bytesBefore)
+        flow.bytesPerSecond = double(now.bytesFromModule - bytesBefore) / seconds;
+    if (now.bytesFromModule > now.bytesTaken)
+        flow.waitingBytes = now.bytesFromModule - now.bytesTaken;
+    flow.hardwareOverflows = now.hardwareFifoOverflows;
+    flow.droppedBytes = now.fifoDropped * sizeof(uint32_t);
+    // Dropped data was also read from the module, but does not wait for us.
+    flow.waitingBytes -= std::min(flow.waitingBytes, flow.droppedBytes);
+    return flow;
+}
+
 // The complete settings of the modules in `wanted`: what is not in there gets
 // the present value.
 CrateSettings withPresentValues(const CrateSettings &wanted, const CrateSettings &present)
@@ -173,6 +187,7 @@ void Service::boot(const CrateSettings &wanted)
         current.error.clear();
         current.note.clear();
         current.rates.clear();
+        current.flow.clear();
         currentSettings = wanted;
     }
     enqueue([this, wanted] {
@@ -260,6 +275,7 @@ std::string Service::startRun(std::string name, const std::string &comment,
         current.progress = {};
         current.eventsPerSecond = 0;
         current.rates.clear();
+        current.flow.clear();
         current.lastRun.reset();
     }
     RunOptions options;
@@ -511,6 +527,9 @@ void Service::takeRunNow(const RunOptions &options)
         current.progress = {result.seconds, result.events, result.bytes};
         current.eventsPerSecond = result.seconds > 0 ? double(result.events) / result.seconds : 0;
         current.rates = averageRates(result.statistics);
+        current.flow.clear();
+        for (const auto &module : result.statistics)
+            current.flow.push_back(dataFlow(module, 0, result.seconds));
         current.error = result.error;
         current.lastRun = std::move(result);
         current.state = State::ready;
@@ -523,6 +542,7 @@ void Service::takeRunNow(const RunOptions &options)
 void Service::updateRates()
 {
     std::vector<ModuleStatistics> now;
+    const auto time = std::chrono::steady_clock::now();
     try {
         for (const auto &module : crate->modules())
             now.push_back(crate->statistics(module.number));
@@ -536,10 +556,17 @@ void Service::updateRates()
             for (size_t c = 0; c < now[m].channels.size(); ++c)
                 list.push_back(ratesBetween(previousStatistics[m], now[m], c));
         }
+        const std::chrono::duration<double> passed = time - previousTime;
+        std::vector<DataFlow> flow;
+        for (size_t m = 0; m < now.size(); ++m)
+            flow.push_back(
+                dataFlow(now[m], previousStatistics[m].bytesFromModule, passed.count()));
         const std::lock_guard lock(mutex);
         current.rates = std::move(rates);
+        current.flow = std::move(flow);
     }
     previousStatistics = std::move(now);
+    previousTime = time;
 }
 
 } // namespace ocldaq

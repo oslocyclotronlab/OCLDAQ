@@ -2,8 +2,8 @@
 
 The new data acquisition. The design is in [docs/design.md](../docs/design.md).
 Working so far: the readout, and a web interface to boot the modules, change
-settings, start and stop runs, look at signals (the scope) and at live
-histograms, copy the runs to another computer, and write in elogNG. It has only been tested with simulated modules.
+settings, start and stop runs, look at signals (the scope), live
+histograms and count rates, copy the runs to another computer, and write in elogNG. It has only been tested with simulated modules.
 
 ## Build
 
@@ -64,6 +64,22 @@ tell `ocldaq-control` where it is with `--online`.
 
 Saving all histograms as a ROOT file takes a few seconds, and `ocldaq-online` then
 uses about 2 GB of memory until the next run.
+
+### Rates
+
+The page “Rates” has graphs of the count rate of every detector, for the last 10
+minutes up to the last 7 days, and of the data from each module. “Triggers” is the
+input count rate and “Events” the output count rate. A detector without any
+trigger for 10 s during a run is marked.
+
+The detectors and their names are from the calibration file of `ocldaq-online`
+(`crate`, `slot`, `channel`, `type` and `detectorID`). `ocldaq-control` remembers
+them, so `ocldaq-online` is only needed once, and after the file is changed.
+Channels that are not in the file are shown with their slot and channel.
+
+`ocldaq-control` measures once per second during runs, also when no page is open.
+It keeps averages over 10 s in the folder given with `--rates`, in one file per
+day: about 10 MB for a day with 80 channels. Old files are never deleted.
 
 ### Storage on another computer
 
@@ -131,7 +147,7 @@ Everything can also be done without the web interface. The commands are listed i
 | `readout/` | The run: `run.cpp` has the main loop, `time_sorter.cpp` merges the modules. `trace_monitor.cpp` finds traces for the scope. `service.cpp` and `http_api.cpp` do what the web interface asks for. `event_stream.cpp` gives the events to `online/`. |
 | `online/` | `ocldaq-online`. `follower.cpp` gets the events, `live_sort.cpp` sorts one run with XIA2tree, and `histogram_view.cpp` prepares what is shown. |
 | `storage/` | `ocldaq-storage`. `copier.cpp` gets the files, through `readout/run_folders.cpp`. |
-| `control/` | The web interface, in Go. `parameters.go` lists what is on the settings pages. `scope.go` and `static/scope.js` are the scope, with the plots in `plot.js`, and filters and fits in `analysis.js`. `online.go` and `static/histograms.js` are the histograms, and `logbook.go` writes in elogNG. The look is that of elogNG. |
+| `control/` | The web interface, in Go. `parameters.go` lists what is on the settings pages. `scope.go` and `static/scope.js` are the scope, with the plots in `plot.js`, and filters and fits in `analysis.js`. `online.go` and `static/histograms.js` are the histograms, `rates.go` and `static/rates.js` the rates, and `logbook.go` writes in elogNG. The look is that of elogNG. |
 | `format/` | The list-mode words (`list_mode.h`) and data files (`run_file.h`). |
 | `config/` | The settings and their YAML form. |
 | `tools/` | `ocldaq-inspect`, which shows and checks a data file. |

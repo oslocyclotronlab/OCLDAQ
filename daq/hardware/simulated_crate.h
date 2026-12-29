@@ -77,6 +77,7 @@ private:
     uint64_t generated = 0;
     std::vector<std::deque<uint32_t>> fifos;
     std::vector<std::vector<uint64_t>> counts;
+    std::vector<uint64_t> wordsTaken; // per module
     int histogramModule = -1; // -1 except after startHistogramRun()
     std::vector<std::vector<uint32_t>> histograms; // per channel
 };

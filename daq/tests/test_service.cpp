@@ -114,6 +114,10 @@ TEST_CASE_FIXTURE(Fixture, "a run is started, followed and stopped")
         for (const auto &channel : module)
             sum += channel.output;
     CHECK(sum > 1000);
+    REQUIRE(status.flow.size() == status.rates.size());
+    CHECK(status.flow[0].bytesPerSecond > 1000);
+    CHECK(status.flow[0].waitingBytes < 1000000);
+    CHECK(status.flow[0].droppedBytes == 0);
 
     service.stopRun();
     REQUIRE(reaches(State::ready));
