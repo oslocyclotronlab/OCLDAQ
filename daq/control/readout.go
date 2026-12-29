@@ -79,9 +79,13 @@ type RunSummary struct {
 	Comment string
 	State   string
 	Start   time.Time
+	Stop    time.Time
 	Error   string
 	Events  uint64
 	Bytes   uint64
+
+	LateEvents uint64 `json:"late_events"`
+	BadWords   uint64 `json:"bad_words"`
 }
 
 func NewReadout(address string) *Readout {
@@ -148,7 +152,7 @@ func (r *Readout) Status(ctx context.Context) (status Status, err error) {
 func (r *Readout) Runs(ctx context.Context) ([]RunSummary, error) {
 	var raw []struct {
 		RunSummary
-		Start string // empty if missing
+		Start, Stop string // empty if missing
 	}
 	if err := r.get(ctx, "/api/runs", &raw); err != nil {
 		return nil, err
@@ -157,6 +161,7 @@ func (r *Readout) Runs(ctx context.Context) ([]RunSummary, error) {
 	for i, run := range raw {
 		runs[i] = run.RunSummary
 		runs[i].Start, _ = time.Parse(time.RFC3339, run.Start)
+		runs[i].Stop, _ = time.Parse(time.RFC3339, run.Stop)
 	}
 	return runs, nil
 }
@@ -164,6 +169,13 @@ func (r *Readout) Runs(ctx context.Context) ([]RunSummary, error) {
 func (r *Readout) Settings(ctx context.Context) (settings Settings, err error) {
 	err = r.get(ctx, "/api/settings", &settings)
 	return
+}
+
+// RunFile gives the YAML file of a run, with its results and settings.
+func (r *Readout) RunFile(ctx context.Context, name string) ([]byte, error) {
+	ctx, cancel := quick(ctx)
+	defer cancel()
+	return r.do(ctx, http.MethodGet, "/api/run.yml?name="+url.QueryEscape(name), nil)
 }
 
 // SettingsFile gives the settings as the text of a settings file.

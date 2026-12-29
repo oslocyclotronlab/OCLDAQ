@@ -1,0 +1,19 @@
+{{/* What several pages use. */}}
+
+{{/* Fits: see static/panel.js. The argument tells if it is for a trace. */}}
+{{define "fit"}}<div class="fit">
+    <h2>Fit</h2>
+    <p class="muted small">Fits the visible part of the {{if .}}trace{{else}}plot{{end}}, so zoom in first.</p>
+    <div class="scope-tools">
+      <select aria-label="Function"><option value="exponential">Exponential decay</option><option value="gauss">Gaussian</option><option value="gauss1">Gaussian + straight line</option><option value="gauss2">Gaussian + parabola</option></select>
+      <button type="button" data-scope="fit" disabled>Fit</button>
+      <button type="button" class="ghost" data-scope="clear" disabled>Clear</button>
+      {{if .}}<button type="button" data-scope="use-decay" hidden>Try this decay time in the filters</button>{{end}}
+    </div>
+    <p class="formula muted small"></p>
+    <details><summary class="small">Range and start values</summary>
+      <div class="scope-tools"><label>From <input type="text" name="from" placeholder="auto"></label><label>To <input type="text" name="to" placeholder="auto"></label></div>
+      <div class="scope-tools starts"></div></details>
+    <p class="fit-message error small" role="status"></p>
+    <ul class="results small"></ul>
+  </div>{{end}}

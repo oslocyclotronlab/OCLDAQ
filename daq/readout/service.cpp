@@ -9,18 +9,6 @@
 namespace ocldaq {
 namespace {
 
-// The name is used for a folder and for files.
-void checkRunName(const std::string &name)
-{
-    const bool valid = name.size() <= 63 && name.front() != '.' && name.front() != '-' &&
-                       std::all_of(name.begin(), name.end(), [](unsigned char c) {
-                           return std::isalnum(c) || c == '-' || c == '_' || c == '.';
-                       });
-    if (!valid)
-        throw std::invalid_argument("the run name can only have letters a-z, digits, and - _ . "
-                                    "inside the name, and at most 63 characters");
-}
-
 // The rates between two readings. The modules give averages since the start of
 // the run, so go back to the number of counts first.
 ChannelRates ratesBetween(const ModuleStatistics &before, const ModuleStatistics &after,
@@ -67,6 +55,18 @@ CrateSettings withPresentValues(const CrateSettings &wanted, const CrateSettings
 }
 
 } // namespace
+
+void checkRunName(const std::string &name)
+{
+    const bool valid = !name.empty() && name.size() <= 63 &&
+                       name.front() != '.' && name.front() != '-' &&
+                       std::all_of(name.begin(), name.end(), [](unsigned char c) {
+                           return std::isalnum(c) || c == '-' || c == '_' || c == '.';
+                       });
+    if (!valid)
+        throw std::invalid_argument("the run name can only have letters a-z, digits, and - _ . "
+                                    "inside the name, and at most 63 characters");
+}
 
 const char *stateName(State state)
 {
@@ -500,8 +500,13 @@ void Service::takeRunNow(const RunOptions &options)
             }
             updateRates();
         };
-        observers.events = [this](std::span<const uint32_t> events) { traces.look(events); };
+        observers.start = [this](std::span<const char> header) { stream.startRun(header); };
+        observers.events = [this](std::span<const uint32_t> events) {
+            traces.look(events);
+            stream.events(events);
+        };
         auto result = takeRun(*crate, settings(), options, stopRequested, observers);
+        stream.endRun();
         const std::lock_guard lock(mutex);
         current.progress = {result.seconds, result.events, result.bytes};
         current.eventsPerSecond = result.seconds > 0 ? double(result.events) / result.seconds : 0;
@@ -510,6 +515,7 @@ void Service::takeRunNow(const RunOptions &options)
         current.lastRun = std::move(result);
         current.state = State::ready;
     } catch (const std::exception &error) {
+        stream.endRun();
         finish(State::ready, error.what()); // the run could not be started
     }
 }

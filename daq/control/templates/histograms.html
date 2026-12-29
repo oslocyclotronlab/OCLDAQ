@@ -1,0 +1,64 @@
+{{define "content"}}{{$d := .Data}}
+<div class="page-head"><h1>Histograms</h1></div>
+{{template "online-status" $d}}
+{{with $h := $d.Selected}}
+<div class="with-list">
+<nav class="card histogram-list" aria-label="Histograms">
+  {{range $d.Groups}}<details{{if .Open}} open{{end}}><summary>{{.Title}}{{if not .Entries}} <span class="muted small">empty</span>{{end}}</summary>
+    <ul class="tree">{{range .Histograms}}
+      <li><a href="/histograms?id={{.ID}}" title="{{.Title}}"{{if eq .ID $h.ID}} aria-current="page"{{end}}{{if not .Entries}} class="muted"{{end}}>{{.Name}}</a></li>{{end}}</ul></details>{{end}}
+</nav>
+<section class="card" id="histogram" data-id="{{$h.ID}}" data-name="{{$h.Name}}" data-x="{{$h.X.Title}}" data-y="{{with $h.Y}}{{.Title}}{{end}}"><div class="card-body">
+  <h2>{{$h.Name}} <span class="muted small">{{$h.Title}}</span></h2>
+  <div class="scope-tools">
+    {{if $h.Y}}<span class="segmented" role="group" aria-label="What to show">
+      <button type="button" data-show="2d" aria-pressed="true">2D</button><button type="button" data-show="x" aria-pressed="false" title="Adds up everything on the y axis that is visible">Projection on x</button><button type="button" data-show="y" aria-pressed="false" title="Adds up everything on the x axis that is visible">Projection on y</button></span>{{end}}
+    {{with $h.Rows}}<label class="small">{{$h.Y.Title}} <select data-scope="row" autocomplete="off"><option value="">All</option>{{range .}}<option>{{.}}</option>{{end}}</select></label>{{end}}
+    <button type="button" data-scope="whole" disabled>Zoom out</button>
+    <button type="button" data-scope="pause" aria-pressed="false">Pause</button>
+    <label class="small"><input type="checkbox" data-scope="log"> Log scale</label>
+    <button type="button" class="ghost" data-scope="csv" disabled>Save as CSV</button>
+    <button type="button" class="ghost" data-scope="picture" disabled>Save picture</button>
+  </div>
+  <p class="scope-message small" role="status">&nbsp;</p>
+  <canvas data-scope="heat" role="img" aria-label="Nothing yet" hidden></canvas>
+  <canvas data-scope="main" role="img" aria-label="Nothing yet"></canvas>
+  <dl class="facts"></dl>
+  <p class="muted small">Drag across the plot to zoom in, and double-click to zoom out. Zoom in to see single bins.</p>
+  <div data-scope="fits">{{template "fit" false}}</div>
+  {{if $d.HasLogbook}}<form class="to-logbook"><h2>Logbook</h2>
+    <div class="scope-tools"><input type="text" name="comment" maxlength="2000" aria-label="Comment" placeholder="Comment">
+      <label class="small"><input type="checkbox" name="root" value="yes"> Also send all histograms as a ROOT file</label>
+      <button type="submit" disabled>Send this plot to the logbook</button></div>
+    <p class="small" data-scope="sent" role="status"></p></form>{{end}}
+</div></section>
+</div>
+<div class="card"><div class="card-body scope-tools">
+  <a class="btn" href="/histograms/file" download>Save all as a ROOT file</a>
+  <form action="/histograms/start-again" method="post"><input type="hidden" name="id" value="{{$h.ID}}">
+    <button type="submit"{{if not $d.Online.Running}} disabled{{end}}>Start from zero</button>
+    <span class="muted small">Also reads the calibration file again. The recorded data is not touched.</span></form>
+</div></div>
+<script src="/static/analysis.js" defer></script>
+<script src="/static/plot.js" defer></script>
+<script src="/static/heatmap.js" defer></script>
+<script src="/static/panel.js" defer></script>
+<script src="/static/histograms.js" defer></script>
+{{end}}{{end}}
+
+{{define "online-status"}}<div id="online-status" data-running="{{if .Online.Running}}yes{{end}}" hx-get="/histograms/status{{if not .Selected}}?empty=yes{{end}}" hx-trigger="every 2s" hx-swap="outerHTML">
+{{- with .Online}}
+{{if .Offline}}<div class="alert alert-warn" role="status">{{.Offline}} Start it with <code>ocldaq-online --calibration FILE</code>.</div>
+{{else if .Error}}<div class="alert alert-error" role="alert">No histograms for this run: {{.Error}}</div>
+{{else if not .Connected}}<div class="alert alert-warn" role="status">ocldaq-online has no contact with the readout.{{if .Run}} The histograms are from {{.Run}}.{{end}}</div>
+{{else if not .Run}}<p>There are no histograms yet. They come when a run starts.</p>{{end}}
+{{range .Warnings}}<div class="alert alert-warn" role="status">{{.}}</div>{{end}}
+{{if and .Run (not .Error)}}<dl class="facts sort-facts">
+  <div><dt>{{if .Running}}Current run{{else}}Last run{{end}}</dt><dd>{{.Run}}</dd></div>
+  <div><dt>Hits sorted</dt><dd>{{count .Hits}}</dd></div>
+  <div><dt>Hits without a detector</dt><dd>{{count .IgnoredHits}}</dd></div>
+  <div><dt>Data sorted</dt><dd>{{.Following}} %</dd></div>
+</dl>
+{{if .LostBytes}}<div class="alert alert-warn" role="status">The sort is too slow for this rate, so {{bytes .LostBytes}} were skipped. The recorded data is complete.</div>{{end}}
+{{if .MissedBytes}}<p class="muted small">The first {{bytes .MissedBytes}} of this run are not in the histograms.</p>{{end}}{{end}}
+{{end}}</div>{{end}}

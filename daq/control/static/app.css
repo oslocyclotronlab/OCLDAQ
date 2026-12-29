@@ -336,3 +336,21 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .small-plots a { display: block; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); }
 .small-plots a:hover { border-color: var(--accent); text-decoration: none; }
 .small-plots canvas { display: block; width: 100%; height: 6.5rem; }
+
+/* Histograms. The colors go from few counts to many: one hue, away from the background. */
+:root { --heat-1: #fcd3b8; --heat-2: #f99a63; --heat-3: #ee5300; --heat-4: #9a3500; --heat-5: #431600; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --heat-1: #4a2410; --heat-2: #8f3a08; --heat-3: #ff5e07; --heat-4: #ffa06b; --heat-5: #ffeadd; } }
+:root[data-theme="dark"] { --heat-1: #4a2410; --heat-2: #8f3a08; --heat-3: #ff5e07; --heat-4: #ffa06b; --heat-5: #ffeadd; }
+dl.sort-facts { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.with-list { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1rem; align-items: start; margin: 1rem 0; }
+.with-list .card { margin: 0; }
+.histogram-list { padding: .5rem; max-height: 48rem; overflow-y: auto; }
+.histogram-list summary { padding: .3rem .25rem; cursor: pointer; font-weight: 600; font-size: .9rem; }
+.histogram-list .tree a { font-family: var(--mono); font-size: .82rem; }
+.histogram-list .tree a.muted { color: var(--text-muted); }
+#histogram canvas { display: block; width: 100%; height: 28rem; cursor: crosshair; touch-action: pan-y; }
+#histogram .facts { margin: 1rem 0; }
+#histogram .facts dd, .sort-facts dd { font-family: var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#histogram .fit h2, #histogram .to-logbook h2 { margin: 1.5rem 0 .5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.to-logbook input[type="text"] { flex: 1 1 16rem; }
+@media (max-width: 1100px) { .with-list { grid-template-columns: minmax(0, 1fr); } .histogram-list { max-height: 16rem; } }

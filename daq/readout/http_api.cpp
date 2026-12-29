@@ -136,7 +136,8 @@ json readRunFile(const std::filesystem::path &path)
     json result;
     for (const char *key : {"name", "comment", "state", "start", "stop", "error"})
         result[key] = run[key] ? run[key].as<std::string>() : "";
-    result["events"] = run["events"] ? run["events"].as<uint64_t>() : 0;
+    for (const char *key : {"events", "late_events", "bad_words"})
+        result[key] = run[key] ? run[key].as<uint64_t>() : 0;
     return result;
 }
 
@@ -179,13 +180,15 @@ json listRuns(const std::filesystem::path &directory, const ServiceStatus &statu
 } // namespace
 
 struct HttpApi::Implementation {
+    explicit Implementation(EventStream &events_) : events(events_) {}
+    EventStream &events;
     httplib::Server server;
     int port = 0;
     std::thread thread;
 };
 
 HttpApi::HttpApi(Service &service, const std::string &host, int port)
-    : implementation(std::make_unique<Implementation>())
+    : implementation(std::make_unique<Implementation>(service.events()))
 {
     auto &server = implementation->server;
     using httplib::Request;
@@ -315,6 +318,36 @@ HttpApi::HttpApi(Service &service, const std::string &host, int port)
         service.findBaselineCut(request.at("slot").get<int>(), request.at("channel").get<int>());
         return json::object();
     });
+    server.Get("/api/run.yml", [&service](const Request &request, Response &response) {
+        const std::string name = request.get_param_value("name");
+        checkRunName(name); // it is used as a path
+        std::ifstream file(service.directory() / name / (name + ".yml"), std::ios::binary);
+        if (!file)
+            throw std::invalid_argument("there is no run with the name " + name);
+        response.set_content(std::string(std::istreambuf_iterator<char>(file), {}),
+                             "application/yaml");
+    });
+    server.Get("/api/stream", [&service](const Request &, Response &response) {
+        const auto listener = service.events().listen();
+        response.set_chunked_content_provider(
+            "application/octet-stream", [listener](size_t, httplib::DataSink &sink) {
+                const auto blocks = listener->next(std::chrono::seconds(1));
+                if (blocks.empty()) {
+                    sink.done();
+                    return true;
+                }
+                for (const auto &block : blocks) {
+                    const auto &header = block.header;
+                    if (!sink.write(reinterpret_cast<const char *>(&header), sizeof(header)))
+                        return false;
+                    if (header.words > 0 &&
+                        !sink.write(reinterpret_cast<const char *>(block.words->data()),
+                                    header.words * sizeof(uint32_t)))
+                        return false;
+                }
+                return true;
+            });
+    });
     server.Get("/api/settings.yml", [&service](const Request &, Response &response) {
         response.set_content(crateSettingsToYaml(service.settings()), "application/yaml");
     });
@@ -370,6 +403,7 @@ HttpApi::HttpApi(Service &service, const std::string &host, int port)
 
 HttpApi::~HttpApi()
 {
+    implementation->events.close(); // or the server would wait for the listeners
     implementation->server.stop();
     implementation->thread.join();
 }

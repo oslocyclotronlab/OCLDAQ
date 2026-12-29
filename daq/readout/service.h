@@ -5,6 +5,7 @@
 #include "config/settings.h"
 #include "hardware/crate.h"
 #include "hardware/parameters.h"
+#include "readout/event_stream.h"
 #include "readout/run.h"
 #include "readout/trace_monitor.h"
 
@@ -35,6 +36,9 @@ enum class State {
     measuring, // energy histograms for the scope
 };
 const char *stateName(State state);
+
+// The name is used for a folder and for files. Throws std::invalid_argument.
+void checkRunName(const std::string &name);
 
 // The request does not fit the state, e.g. new settings during a run.
 class WrongState : public std::runtime_error {
@@ -121,6 +125,9 @@ public:
     void adjustOffsets(int slot);
     void findBaselineCut(int slot, int channel);
 
+    // The events of all runs, for other programs.
+    EventStream &events() { return stream; }
+
     const std::filesystem::path &directory() const { return runDirectory; }
 
 private:
@@ -150,7 +157,8 @@ private:
     std::queue<std::function<void()>> jobs;
     bool quit = false;
 
-    TraceMonitor traces; // has its own mutex
+    TraceMonitor traces; // these two have their own mutex
+    EventStream stream;
     std::atomic<bool> stopRequested = false;
     std::vector<ModuleStatistics> previousStatistics; // only used by the thread
     std::condition_variable wakeUp;

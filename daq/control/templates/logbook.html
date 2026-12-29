@@ -1,0 +1,23 @@
+{{define "content"}}{{with .Logbook}}
+<div class="page-head"><h1>Logbook</h1></div>
+{{if not .Address}}
+<div class="card"><div class="card-body narrow"><p>Runs are not written in a logbook. To do that, start <code>ocldaq-control</code> with <code>--logbook FILE</code>. The README in <code>daq/</code> explains what goes in the file.</p></div></div>
+{{else}}
+{{if and .Error .Waiting}}<div class="alert alert-error" role="alert">{{.Error}} Nothing is lost: it is tried again every 15 seconds.</div>{{end}}
+{{with .Notice}}<div class="alert alert-warn" role="status">{{.}}</div>{{end}}
+<div class="card"><div class="card-body narrow">
+  <p>Every run gets an entry in <a href="{{.Address}}">{{.Address}}</a> when it ends, with the YAML file. If the logbook has a list of runs, they are also there from the start. You can send plots from the <a href="/histograms">histograms</a>.</p>
+  <dl class="facts"><div><dt>Messages waiting</dt><dd>{{.Waiting}}</dd></div></dl>
+</div></div>
+{{if .Refused}}<section><h2>Refused by the logbook</h2>
+<div class="table-wrap"><table class="list"><thead><tr><th>Message</th><th>Reason</th><th></th></tr></thead><tbody>
+  {{range .Refused}}<tr><td>{{.Subject}}</td><td>{{.Error}}</td><td class="num"><form class="inline" method="post">
+    <button type="submit" class="sm" formaction="/logbook/{{.Name}}/again">Try again</button>
+    <button type="submit" class="sm danger" formaction="/logbook/{{.Name}}/delete">Delete</button></form></td></tr>{{end}}
+</tbody></table></div></section>{{end}}
+<section><h2>Sent</h2>
+<div class="table-wrap"><table class="list"><thead><tr><th>Time</th><th>Entry</th></tr></thead><tbody>
+  {{range .Sent}}<tr><td class="nowrap">{{localTime .Time}}</td><td>{{if .Link}}<a href="{{.Link}}">{{.Subject}}</a>{{else}}{{.Subject}}{{end}}</td></tr>
+  {{else}}<tr><td colspan="2" class="empty">Nothing since ocldaq-control was started</td></tr>{{end}}
+</tbody></table></div></section>
+{{end}}{{end}}{{end}}

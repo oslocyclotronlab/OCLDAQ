@@ -2,7 +2,8 @@
 
 The new data acquisition. The design is in [docs/design.md](../docs/design.md).
 Working so far: the readout, and a web interface to boot the modules, change
-settings, start and stop runs, and look at signals (the scope). It has only been tested with simulated modules.
+settings, start and stop runs, look at signals (the scope) and at live
+histograms, and write in elogNG. It has only been tested with simulated modules.
 
 ## Build
 
@@ -17,6 +18,9 @@ settings, start and stop runs, and look at signals (the scope). It has only been
 This needs CMake 3.28, a C++20 compiler and Go 1.27. CMake downloads the PixieSDK
 and three small libraries (cpp-httplib, nlohmann/json, doctest). Add `-DOCLDAQ_WITH_PIXIESDK=OFF` to build without the PixieSDK. On
 macOS there is no driver, but everything else works.
+
+`ocldaq-online` sorts with XIA2tree, which CMake also downloads. Add
+`-DOCLDAQ_WITH_ONLINE=OFF` to build without it.
 
 ## Try it without hardware
 
@@ -43,6 +47,49 @@ file that `ocldaq-readout --settings` can also use.
 computer, unless they are given another address. To use the web interface from
 elsewhere, use an SSH tunnel: `ssh -L 32021:127.0.0.1:32021 daq-computer`.
 
+### Histograms
+
+    build/ocldaq-online --calibration calibration.yml
+
+This gets the events from the readout and sorts them with XIA2tree, so it gives
+the same histograms, with the same calibration file and user sort. For the event
+generator, use `daq/example-calibration.yml`. The file is read again for every
+run. The histograms start from zero in every run, and stay until the next one. If
+the sort is too slow, it skips data and the page says how much; the recorded data
+is always complete. `ocldaq-online` can run on another computer, see `--help`;
+tell `ocldaq-control` where it is with `--online`.
+
+Saving all histograms as a ROOT file takes a few seconds, and `ocldaq-online` then
+uses about 2 GB of memory until the next run.
+
+### Logbook
+
+    build/ocldaq-control --settings settings --logbook logbook.json
+
+`logbook.json` tells where the logbook in elogNG is:
+
+    {
+      "address": "https://elog.example.org",
+      "logbook": "ocl",
+      "token_file": "elog-token"
+    }
+
+`logbook` is the short name in the address of the logbook. The file `elog-token`
+has an API token with the role `author`; make one in elogNG, and only let
+yourself read it (`chmod 600 elog-token`). If the logbook has attributes that must
+be filled in, give them too: `"attributes": {"Type": "Run"}`.
+
+Every run gets an entry when it ends, with the YAML file. If the list of runs is
+turned on in the logbook, the run is also there from the start. Its pattern for
+names must then allow the names of our runs. Plots, and all histograms as a ROOT
+file, can be sent from the histogram page.
+
+Messages are saved in the folder `logbook` next to `logbook.json` (or in
+`"folder"`) and sent from there. If elogNG is away they wait, and the runs go on
+as normal. The page “Logbook” shows what is waiting, and what elogNG refused.
+
+### Without the web interface
+
 Everything can also be done without the web interface. The commands are listed in
 `readout/http_api.h`:
 
@@ -54,8 +101,9 @@ Everything can also be done without the web interface. The commands are listed i
 | Folder | Content |
 |---|---|
 | `hardware/` | **All contact with the modules.** `pixie_crate.cpp` is the only file that calls the PixieSDK. `parameters.cpp` checks and writes the settings. |
-| `readout/` | The run: `run.cpp` has the main loop, `time_sorter.cpp` merges the modules. `trace_monitor.cpp` finds traces for the scope. `service.cpp` and `http_api.cpp` do what the web interface asks for. |
-| `control/` | The web interface, in Go. `parameters.go` lists what is on the settings pages. `scope.go` and `static/scope.js` are the scope, with the plots in `plot.js`, and filters and fits in `analysis.js`. The look is that of elogNG. |
+| `readout/` | The run: `run.cpp` has the main loop, `time_sorter.cpp` merges the modules. `trace_monitor.cpp` finds traces for the scope. `service.cpp` and `http_api.cpp` do what the web interface asks for. `event_stream.cpp` gives the events to `online/`. |
+| `online/` | `ocldaq-online`. `follower.cpp` gets the events, `live_sort.cpp` sorts one run with XIA2tree, and `histogram_view.cpp` prepares what is shown. |
+| `control/` | The web interface, in Go. `parameters.go` lists what is on the settings pages. `scope.go` and `static/scope.js` are the scope, with the plots in `plot.js`, and filters and fits in `analysis.js`. `online.go` and `static/histograms.js` are the histograms, and `logbook.go` writes in elogNG. The look is that of elogNG. |
 | `format/` | The list-mode words (`list_mode.h`) and data files (`run_file.h`). |
 | `config/` | The settings and their YAML form. |
 | `tools/` | `ocldaq-inspect`, which shows and checks a data file. |

@@ -48,6 +48,8 @@ std::string makeRunName(const std::string &prefix);
 
 // Called while the run is active.
 struct RunObservers {
+    // Before the first events, with the header of the first data file.
+    std::function<void(std::span<const char>)> start;
     std::function<void(const RunProgress &)> progress; // once per second
     // All data that is saved, as whole events in time order. Must be fast, and
     // must not throw: it is called between reading and writing.

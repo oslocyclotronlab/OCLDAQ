@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -279,37 +280,57 @@ func fields(page string) url.Values {
 	return values
 }
 
-func start(t *testing.T) *browser {
-	program := os.Getenv("OCLDAQ_READOUT")
-	if program == "" {
-		t.Skip("set OCLDAQ_READOUT to the ocldaq-readout program to run this test")
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0") // finds a free port
+func freeAddress(t *testing.T) string {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	address := listener.Addr().String()
-	listener.Close()
-	readout := exec.Command(program, "--source", "generator", "--listen", address, "--output", t.TempDir())
-	readout.Stderr = os.Stderr
-	if err := readout.Start(); err != nil {
+	defer listener.Close()
+	return listener.Addr().String()
+}
+
+// program starts a program that runs until the end of the test.
+func program(t *testing.T, path string, arguments ...string) {
+	command := exec.Command(path, arguments...)
+	command.Stderr = os.Stderr
+	if err := command.Start(); err != nil {
 		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = command.Process.Signal(os.Interrupt)
+		_ = command.Wait()
+	})
+}
+
+func start(t *testing.T) *browser { return startWithLogbook(t, nil) }
+
+func startWithLogbook(t *testing.T, logbook *Logbook) *browser {
+	readout := os.Getenv("OCLDAQ_READOUT")
+	if readout == "" {
+		t.Skip("set OCLDAQ_READOUT to the ocldaq-readout program to run this test")
+	}
+	address, onlineAddress := freeAddress(t), freeAddress(t)
+	program(t, readout, "--source", "generator", "--listen", address, "--output", t.TempDir())
+	if online := os.Getenv("OCLDAQ_ONLINE"); online != "" {
+		program(t, online, "--calibration", "../example-calibration.yml", "--readout", "http://"+address, "--listen", onlineAddress)
 	}
 	history, err := OpenHistory(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := NewApp(NewReadout("http://"+address), history)
+	app := NewApp(NewReadout("http://"+address), history, NewOnline("http://"+onlineAddress), logbook)
 	ctx, cancel := context.WithCancel(t.Context())
-	watching := make(chan struct{})
-	go func() { app.WatchSettings(ctx); close(watching) }()
+	var watching sync.WaitGroup
+	watching.Go(func() { app.WatchSettings(ctx) })
+	if logbook != nil {
+		watching.Go(func() { app.WatchRuns(ctx) })
+		watching.Go(func() { logbook.Deliver(ctx) })
+	}
 	server := httptest.NewServer(app.Handler())
 	t.Cleanup(func() {
 		server.Close()
 		cancel()
-		<-watching
-		_ = readout.Process.Signal(os.Interrupt)
-		_ = readout.Wait()
+		watching.Wait()
 	})
 	jar, _ := cookiejar.New(nil)
 	b := &browser{t, server, http.Client{Jar: jar}}
@@ -536,7 +557,7 @@ func TestAllLinksWork(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/settings/2", "/settings/5", "/settings/2/channel", "/scope/2/0/energy", "/history"} {
+	for _, path := range []string{"/settings/2", "/settings/5", "/settings/2/channel", "/scope/2/0/energy", "/history", "/histograms", "/logbook"} {
 		if !seen[path] {
 			t.Errorf("there is no link to %s", path)
 		}
@@ -547,7 +568,7 @@ func TestAllLinksWork(t *testing.T) {
 
 func TestOtherWebSitesAreRefused(t *testing.T) {
 	history, _ := OpenHistory(t.TempDir())
-	app := NewApp(NewReadout("http://127.0.0.1:1"), history)
+	app := NewApp(NewReadout("http://127.0.0.1:1"), history, NewOnline("http://127.0.0.1:1"), nil)
 	request := httptest.NewRequest(http.MethodPost, "/run/stop", nil)
 	request.Header.Set("Sec-Fetch-Site", "cross-site")
 	response := httptest.NewRecorder()
@@ -559,7 +580,7 @@ func TestOtherWebSitesAreRefused(t *testing.T) {
 
 func TestPagesWithoutReadout(t *testing.T) {
 	history, _ := OpenHistory(t.TempDir())
-	app := NewApp(NewReadout("http://127.0.0.1:1"), history)
+	app := NewApp(NewReadout("http://127.0.0.1:1"), history, NewOnline("http://127.0.0.1:1"), nil)
 	for _, path := range []string{"/", "/live", "/badge", "/settings", "/settings/2/energy", "/history", "/scope", "/scope/2/0/adc", "/scope/2/0/adc/data"} {
 		response := httptest.NewRecorder()
 		app.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

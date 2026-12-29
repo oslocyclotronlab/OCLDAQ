@@ -28,6 +28,8 @@ var staticFiles embed.FS
 type App struct {
 	readout   *Readout
 	history   *History
+	online    *Online
+	logbook   *Logbook // nil if there is none
 	templates map[string]*template.Template
 }
 
@@ -37,18 +39,20 @@ type Page struct {
 	Path   string
 	Status Status
 	Alerts []Alert
-	Data   any
+	// Of the messages to the logbook.
+	Logbook LogbookStatus
+	Data    any
 }
 
 type Alert struct{ Kind, Text string } // Kind: ok, warn or error
 
 const stateOffline = "offline" // no contact with the readout
 
-func NewApp(readout *Readout, history *History) *App {
-	app := &App{readout: readout, history: history, templates: map[string]*template.Template{}}
-	for _, name := range []string{"run", "settings", "history", "message", "scope"} {
+func NewApp(readout *Readout, history *History, online *Online, logbook *Logbook) *App {
+	app := &App{readout: readout, history: history, online: online, logbook: logbook, templates: map[string]*template.Template{}}
+	for _, name := range []string{"run", "settings", "history", "message", "scope", "histograms", "logbook"} {
 		app.templates[name] = template.Must(template.New("").Funcs(templateFunctions).
-			ParseFS(templateFiles, "templates/layout.html", "templates/"+name+".html"))
+			ParseFS(templateFiles, "templates/layout.html", "templates/parts.html", "templates/"+name+".html"))
 	}
 	return app
 }
@@ -71,6 +75,14 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /scope/{slot}/{channel}/{kind}", a.scopePage)
 	mux.HandleFunc("GET /scope/{slot}/{channel}/{kind}/data", a.scopeMeasure)
 	mux.HandleFunc("POST /scope/{slot}/{channel}/{kind}/{action}", a.scopeAction)
+	mux.HandleFunc("GET /histograms", a.histogramPage)
+	mux.HandleFunc("GET /histograms/status", a.histogramStatus)
+	mux.HandleFunc("GET /histograms/data", a.histogramData)
+	mux.HandleFunc("GET /histograms/file", a.histogramFile)
+	mux.HandleFunc("POST /histograms/start-again", a.startHistogramsAgain)
+	mux.HandleFunc("POST /histograms/logbook", a.histogramToLogbook)
+	mux.HandleFunc("GET /logbook", a.logbookPage)
+	mux.HandleFunc("POST /logbook/{name}/{action}", a.logbookAction)
 	mux.HandleFunc("GET /history", a.historyPage)
 	mux.HandleFunc("GET /history/{name}", a.downloadSettings)
 	mux.HandleFunc("POST /history/{name}/use", a.useSettings)
@@ -108,6 +120,7 @@ func (a *App) status(ctx context.Context) Status {
 
 func (a *App) render(w http.ResponseWriter, r *http.Request, code int, name string, page Page) {
 	page.Path = r.URL.Path
+	page.Logbook = a.logbook.Status()
 	page.Alerts = append(takeFlash(w, r), page.Alerts...)
 	a.execute(w, code, name, "layout", page)
 }

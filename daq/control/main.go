@@ -19,20 +19,28 @@ import (
 func main() {
 	listen := flag.String("listen", "127.0.0.1:32021", "address of the web interface")
 	readout := flag.String("readout", "http://127.0.0.1:32020", "address of ocldaq-readout")
+	online := flag.String("online", "http://127.0.0.1:32022", "address of ocldaq-online, for the histograms")
+	logbook := flag.String("logbook", "", "file that describes the logbook in elogNG (see daq/README.md); empty for none")
 	settings := flag.String("settings", "settings", "folder with all versions of the settings")
 	flag.Parse()
-	if err := run(*listen, *readout, *settings); err != nil {
+	if err := run(*listen, *readout, *online, *logbook, *settings); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(listen, readout, settings string) error {
+func run(listen, readout, online, logbookFile, settings string) error {
 	history, err := OpenHistory(settings)
 	if err != nil {
 		return err
 	}
-	app := NewApp(NewReadout(readout), history)
+	var logbook *Logbook
+	if logbookFile != "" {
+		if logbook, err = OpenLogbook(logbookFile); err != nil {
+			return err
+		}
+	}
+	app := NewApp(NewReadout(readout), history, NewOnline(online), logbook)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -46,6 +54,10 @@ func run(listen, readout, settings string) error {
 	log.Printf("Web interface: http://%s", listener.Addr())
 
 	go app.WatchSettings(ctx)
+	if logbook != nil {
+		go logbook.Deliver(ctx)
+		go app.WatchRuns(ctx)
+	}
 	server := &http.Server{Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()

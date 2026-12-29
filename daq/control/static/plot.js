@@ -136,9 +136,10 @@
       c.textBaseline = "top";
       c.textAlign = "center";
       axis = ticks(from, to, Math.max(2, Math.floor((right - left) / 110)));
+      var free = right - c.measureText(this.options.xLabel).width - 8; // the unit is there
       axis.list.forEach(function (value) {
-        if (px(value) > right - 40) return; // the unit is here
-        c.fillText(value.toFixed(axis.digits), px(value), bottom + 8);
+        var label = value.toFixed(axis.digits);
+        if (px(value) + c.measureText(label).width / 2 < free) c.fillText(label, px(value), bottom + 8);
       });
       c.textAlign = "right";
       c.fillText(this.options.xLabel, right, bottom + 8);
@@ -254,5 +255,6 @@
   };
 
   window.PlotView = View;
+  window.PlotTicks = ticks;
   window.Plot = Plot;
 })();

@@ -72,12 +72,7 @@
     else this.measure();
   };
 
-  function redrawWithTheme(draw) {
-    new MutationObserver(draw).observe(document.documentElement, { attributeFilter: ["data-theme"] });
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
-  }
-
-  function times(n, step) { return Array.from({ length: n }, function (_, i) { return i * step; }); }
+  var times = Panel.times, number = Panel.number;
   // The bins of a histogram that starts at 0.
   function middles(n, bin) { return Array.from({ length: n }, function (_, i) { return (i + 0.5) * bin; }); }
 
@@ -97,7 +92,7 @@
     var plots = Array.from(root.querySelectorAll("canvas")).map(function (canvas) {
       return new Plot(canvas, view, { small: true });
     });
-    redrawWithTheme(function () { view.draw(); });
+    Panel.redrawWithTheme(function () { view.draw(); });
     var log = root.querySelector('[data-scope="log"]');
     function show(answer) {
       if (answer.channels.length === 0) return { text: "No energies have been measured in this module yet." };
@@ -144,8 +139,7 @@
     function find(name) { return root.querySelector('[data-scope="' + name + '"]'); }
     function ticked(name) { return Boolean(find(name) && find(name).checked); }
     var isTrace = kind === "adc" || kind === "event";
-    var filters = root.querySelector("form.filters"), fitPanel = root.querySelector(".fit");
-    var facts = root.querySelector(".facts"), results = fitPanel.querySelector(".results");
+    var filters = root.querySelector("form.filters");
 
     var view = new PlotView(function () { find("whole").disabled = !view.zoom; });
     var labels = { adc: ["µs", "ADC units"], event: ["µs", "ADC units"], energy: ["bin", "Counts"], baselines: ["ms", "Baseline"] }[kind];
@@ -156,7 +150,6 @@
     var answer = null;   // the newest measurement
     var shown = null;    // what the main plot shows: {x, y, shape, counts}
     var collected = [];  // baselines from all measurements
-    var fits = [];
     var analysis = null;
 
     // --- drawing ---
@@ -181,18 +174,15 @@
       drawMain();
       showFacts();
       find("csv").disabled = find("picture").disabled = false;
-      find("fit").disabled = false;
+      fits.enable();
     }
 
     function drawMain() {
       if (!shown) return;
       var series = [{ x: shown.x, y: shown.y, color: "--accent-fill", shape: shown.shape }];
-      fits.forEach(function (fit) {
-        series.push({ x: fit.x, y: fit.y, color: "--text", shape: "line", width: 2 });
-      });
       main.log = ticked("log");
       main.show({
-        series: series,
+        series: series.concat(fits.curves),
         marks: analysis ? analysis.triggers.map(function (i) { return shown.x[i]; }) : [],
         range: ticked("range") ? [0, Number(root.dataset.maximum)] : null
       });
@@ -227,8 +217,6 @@
       root.querySelector(".analysis-message").textContent = text;
     }
 
-    function number(value) { return Number.isInteger(value) ? String(value) : value.toFixed(2); }
-
     function showFacts() {
       var y = answer.samples, low = Infinity, high = -Infinity, sum = 0, list;
       y.forEach(function (value) { low = Math.min(low, value); high = Math.max(high, value); sum += value; });
@@ -249,135 +237,42 @@
         if (heights.length > 0)
           list.push(["Heights from the energy filter", heights.slice(0, 4).map(function (h) { return h.toFixed(0); }).join(", ") + (heights.length > 4 ? " …" : "")]);
       }
-      facts.replaceChildren();
-      list.forEach(function (item) {
-        var row = document.createElement("div");
-        var name = document.createElement("dt"), value = document.createElement("dd");
-        name.textContent = item[0];
-        value.textContent = item[1];
-        row.append(name, value);
-        facts.append(row);
-      });
+      Panel.facts(root.querySelector(".facts"), list);
       main.canvas.setAttribute("aria-label", "Plot of " + list.map(function (item) { return item.join(" "); }).join(", "));
     }
 
     // --- fits ---
 
-    var chooser = fitPanel.querySelector("select"), starts = fitPanel.querySelector(".starts");
     var decayTime = null;
-    function chosen() { return Analysis.functions[chooser.value]; }
-    function showFunction() {
-      fitPanel.querySelector(".formula").textContent = chosen().formula;
-      starts.replaceChildren();
-      chosen().names.forEach(function (name) {
-        var label = document.createElement("label"), input = document.createElement("input");
-        label.textContent = name + " ";
-        input.type = "text";
-        input.placeholder = "auto";
-        label.append(input);
-        starts.append(label);
-      });
-    }
-    function errorText(value, error) { // two digits of the error
-      var digits = Math.min(12, Math.max(0, 1 - Math.floor(Math.log10(error))));
-      return Number.isFinite(digits) ? value.toFixed(digits) + " ± " + error.toFixed(digits) : String(value);
-    }
-    function field(name) {
-      var text = fitPanel.querySelector('[name="' + name + '"]').value.trim().replace(",", ".");
-      return text === "" ? NaN : Number(text);
-    }
-    function doFit() {
-      var message = fitPanel.querySelector(".fit-message");
-      message.textContent = "";
-      // What is typed goes before what is visible.
-      var from = field("from"), to = field("to");
-      if (Number.isNaN(from)) from = view.zoom ? view.zoom[0] : -Infinity;
-      if (Number.isNaN(to)) to = view.zoom ? view.zoom[1] : Infinity;
-      var x = [], y = [];
-      shown.x.forEach(function (value, i) {
-        if (value >= from && value <= to) { x.push(value); y.push(shown.y[i]); }
-      });
-      var start = Array.from(starts.querySelectorAll("input")).map(function (input) {
-        var text = input.value.trim().replace(",", ".");
-        return text === "" ? NaN : Number(text);
-      });
-      var result;
-      try {
-        result = Analysis.fit(chooser.value, x, y, { counts: shown.counts, start: start });
-      } catch (error) {
-        message.textContent = error.message;
-        return;
-      }
-      var curve = times(501, (x[x.length - 1] - x[0]) / 500).map(function (d) { return x[0] + d; });
-      fits.push({ x: curve, y: curve.map(result.at) });
-      var line = document.createElement("li");
-      var unit = main.options.xLabel === "µs" || main.options.xLabel === "ms" ? " " + main.options.xLabel : "";
-      var parts = result.names.map(function (name, i) {
-        return name + " = " + errorText(result.values[i], result.errors[i]) + ("τμσ".includes(name) ? unit : "");
-      });
-      if (chooser.value !== "exponential") {
-        parts.push("FWHM = " + errorText(2.3548 * result.values[2], 2.3548 * result.errors[2]) + unit);
-        if (kind === "energy") parts.push("resolution " + (235.48 * result.values[2] / result.values[1]).toFixed(2) + " %");
-      }
-      if (result.chi2 !== null) parts.push("χ²/ndf = " + result.chi2.toFixed(1) + "/" + result.freedom);
-      line.textContent = chosen().title + " from " + number(x[0]) + " to " + number(x[x.length - 1]) + ": " + parts.join(", ");
-      results.append(line);
-      find("clear").disabled = false;
-      if (isTrace && chooser.value === "exponential" && result.values[1] > 0) {
+    var fits = new Panel.Fits(root, {
+      first: isTrace ? "exponential" : "gauss1",
+      shown: function () { return shown; },
+      zoom: function () { return view.zoom; },
+      unit: function () { return ["µs", "ms"].includes(main.options.xLabel) ? " " + main.options.xLabel : ""; },
+      resolution: kind === "energy",
+      changed: drawMain,
+      fitted: function (name, result) {
+        if (!isTrace || name !== "exponential" || !(result.values[1] > 0)) return;
         decayTime = result.values[1];
         find("use-decay").hidden = false;
-      }
-      drawMain();
-    }
-    function clearFits() {
-      fits = [];
-      results.replaceChildren();
-      find("clear").disabled = true;
-      if (find("use-decay")) find("use-decay").hidden = true;
-      drawMain();
-    }
-    if (kind === "adc" || kind === "event") chooser.value = "exponential";
-    else chooser.value = "gauss1";
-    showFunction();
-    chooser.addEventListener("change", showFunction);
-    find("fit").addEventListener("click", doFit);
-    find("clear").addEventListener("click", clearFits);
+      },
+      cleared: function () { if (find("use-decay")) find("use-decay").hidden = true; }
+    });
 
     // --- saving ---
 
-    function download(blob, extension) {
-      var link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = root.dataset.file + extension;
-      link.click();
-      setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
-    }
     function saveTable() {
       var names = [main.options.xLabel, main.options.yLabel], columns = [shown.x, shown.y];
       if (analysis) {
         names.push("Trigger filter", "CFD", "Energy filter");
         columns.push(analysis.trigger, analysis.cfd, analysis.energy);
       }
-      var lines = [names.join(",")];
-      shown.x.forEach(function (_, i) {
-        lines.push(columns.map(function (column) {
-          return Number.isNaN(column[i]) ? "" : String(Number(column[i].toFixed(6)));
-        }).join(","));
-      });
-      download(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), ".csv");
+      Panel.download(Panel.table(names, columns), root.dataset.file + ".csv");
     }
     function savePicture() {
       view.cursor = null;
       view.draw();
-      var parts = view.plots.map(function (plot) { return plot.canvas; }).filter(function (c) { return c.clientWidth > 0; });
-      var picture = document.createElement("canvas");
-      picture.width = parts[0].width;
-      picture.height = parts.reduce(function (sum, c) { return sum + c.height; }, 0);
-      var c = picture.getContext("2d"), y = 0;
-      c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--surface");
-      c.fillRect(0, 0, picture.width, picture.height);
-      parts.forEach(function (part) { c.drawImage(part, 0, y); y += part.height; });
-      picture.toBlob(function (blob) { download(blob, ".png"); });
+      Panel.picture(view.plots.map(function (plot) { return plot.canvas; }), function (blob) { Panel.download(blob, root.dataset.file + ".png"); });
     }
     find("csv").addEventListener("click", saveTable);
     find("picture").addEventListener("click", savePicture);
@@ -390,13 +285,13 @@
     });
     if (find("histogram")) {
       find("histogram").addEventListener("change", function () {
-        clearFits();
+        fits.clear();
         view.setZoom(null); // the x axis is another one
         refresh();
       });
       find("reset").addEventListener("click", function () {
         collected = answer ? answer.samples.slice() : [];
-        clearFits();
+        fits.clear();
         refresh();
       });
     }
@@ -416,7 +311,7 @@
       });
       root.querySelectorAll(".analysis").forEach(function (part) { part.hidden = !ticked("analyze"); });
     }
-    redrawWithTheme(function () { view.draw(); });
+    Panel.redrawWithTheme(function () { view.draw(); });
 
     function show(newest) {
       if (newest.samples.length === 0) {
@@ -429,7 +324,7 @@
         collected = collected.concat(newest.samples);
         if (collected.length > 1e6) collected = collected.slice(-1e6);
       }
-      if (isTrace && fits.length > 0) clearFits(); // they belong to the old trace
+      if (isTrace && fits.curves.length > 0) fits.clear(); // they belong to the old trace
       refresh();
       return { text: kind === "adc" && ticked("pulse") && !newest.pulse ? "No pulse was found within 2 s. This is the last trace." : "" };
     }

@@ -19,14 +19,24 @@
 |---|---|---|---|
 | `readout` | C++ | The only program that touches the hardware; one per crate | Done, without hardware |
 | `storage` | C++ | Files, checksums | Not started; `readout` writes the files |
-| `online` | C++ | The sort from XIA2tree, live histograms | Not started |
-| `control` | Go | Web interface, run control, settings history, elogNG | Done, except elogNG and login |
+| `online` | C++ | The sort from XIA2tree, live histograms | Done, without hardware |
+| `control` | Go | Web interface, run control, settings history, elogNG | Done, except login |
 
 One file will say where each service runs; by default everything is on
 localhost. Data to `storage` is acknowledged, and kept on a local disk if the
 network fails. Data to `online` and the scope can be dropped, so they can never
 slow down the recording. Messages to elogNG are queued, so a run never waits for
 the logbook.
+
+`online` gets the events from `GET /api/stream` of the readout: the file header
+at the start of a run, then blocks of events in the order they are written, and
+their place in the data. At most 64 MB waits for each listener. After that,
+blocks are dropped, and the listener sees from the place how much is missing.
+
+`control` finds out about runs from their files, not from the button that starts
+them. So runs that start or end in another way, or while `control` is not running,
+are also in the logbook. A key goes with every message, so elogNG does not write
+it twice if the answer gets lost.
 
 ## Data files
 
@@ -59,7 +69,7 @@ Changes from today:
 ## Online and offline sorting
 
 Today XIAonline has its own, older copy of the code in XIA2tree. The two have
-drifted apart. The new `online` should use XIA2tree as a library, so that both
+drifted apart. The new `online` uses XIA2tree as a library, so that both
 give the same spectra, with the same calibration file and user sort plugins.
 
 Only the two ends are different online:
@@ -76,13 +86,14 @@ batch. Tried with the event generator and time sorter from `daq/`: every
 hit was in the spectra, which were updated during the run at 70 and at 120 000
 hits per second.
 
-All clocks start at zero in a new run, so `online` must make a new `Pipeline` for
+All clocks start at zero in a new run, so `online` makes a new `Pipeline` for
 every run. The 3D histograms are not used online and are switched off
 (`PipelineOptions::histograms_3d`). The rest are 11.5 GB in size, but
 from Histogram v4.1.0, only the parts that are filled take memory.
 
 If `online` cannot keep up, it skips data. It must then skip whole blocks of
-events, and show how much was skipped.
+events, and show how much was skipped. With the event generator on a laptop, it
+kept up with 360 000 events per second and used 20 % of one CPU core.
 
 ## Time order
 
@@ -201,6 +212,10 @@ From its source code and simulated modules, not yet from hardware:
 11. Take a run, and measure energies, for much longer than 10 s, because of
     `HOST_RT_PRESET`.
 12. Turn off “Histogram” in one channel. Is its histogram still filled?
+13. Compare the live histograms with those from XIA2tree for the same run, and with
+    XIAonline. Is any data skipped at the highest rate?
+14. Pull out the network cable to elogNG during a run. The entry must come when the
+    cable is back.
 
 ## Order of work
 
@@ -211,8 +226,10 @@ From its source code and simulated modules, not yet from hardware:
 3. Scope: ADC traces, energies, baselines, traces from list-mode data, and the tools
    of QtScope. **Done, without hardware.**
 4. `online`: receive data, sort with XIA2tree, and show histograms in the browser.
-5. `storage` on another computer; elogNG.
-6. Check at the lab next to the current system, then retire the old programs.
+   **Done, without hardware.**
+5. Entries in elogNG. **Done**, tested with a local elogNG.
+6. Login, and `storage` on another computer.
+7. Check at the lab next to the current system, then retire the old programs.
 
 ## Later: Rev H
 

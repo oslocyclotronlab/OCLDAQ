@@ -193,6 +193,8 @@ RunResult takeRun(Crate &crate, const CrateSettings &settings, const RunOptions 
     };
 
     attempt([&] {
+        if (observers.start)
+            observers.start(encodeHeader(header));
         crate.startRun();
         auto lastCheck = Clock::now();
         while (!stop && !(options.duration && elapsed() >= options.duration->count())) {
@@ -224,6 +226,8 @@ RunResult takeRun(Crate &crate, const CrateSettings &settings, const RunOptions 
     attempt([&] {
         std::vector<uint32_t> rest;
         sorter.takeAll(rest);
+        if (observers.events)
+            observers.events(rest);
         save(std::move(rest));
     });
     attempt([&] { files.finish(); });

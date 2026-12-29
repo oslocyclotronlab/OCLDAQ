@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 project(ocldaq VERSION 3.0.0 LANGUAGES C CXX)
 
 option(OCLDAQ_WITH_PIXIESDK "Build support for real Pixie-16 modules" ON)
+option(OCLDAQ_WITH_ONLINE "Build ocldaq-online, which sorts with XIA2tree during a run" ON)
 option(OCLDAQ_SANITIZE "Check for memory errors and undefined behaviour at run time" OFF)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -38,6 +39,16 @@ FetchContent_Declare(json
   SOURCE_SUBDIR none)
 FetchContent_MakeAvailable(doctest httplib json)
 
+if(OCLDAQ_WITH_ONLINE)
+  # The branch online-sort, which will be merged. To use a local copy instead:
+  # -DFETCHCONTENT_SOURCE_DIR_XIA2TREE=/path/to/XIA2tree
+  FetchContent_Declare(XIA2tree
+    GIT_REPOSITORY https://github.com/vetlewi/XIA2tree.git
+    GIT_TAG 73a75eec8412573cfb6c7bda78c74fdd9c899265
+    EXCLUDE_FROM_ALL SYSTEM)
+  FetchContent_MakeAvailable(XIA2tree)
+endif()
+
 # ---- Our code ----
 
 add_library(ocldaq STATIC
@@ -45,6 +56,7 @@ add_library(ocldaq STATIC
   format/run_file.cpp
   hardware/parameters.cpp
   hardware/simulated_crate.cpp
+  readout/event_stream.cpp
   readout/file_thread.cpp
   readout/http_api.cpp
   readout/run.cpp
@@ -74,11 +86,27 @@ add_executable(ocldaq-inspect tools/inspect.cpp)
 target_link_libraries(ocldaq-inspect PRIVATE ocldaq)
 install(TARGETS ocldaq-readout ocldaq-inspect)
 
+if(OCLDAQ_WITH_ONLINE)
+  add_library(ocldaq-sort STATIC
+    online/follower.cpp
+    online/histogram_view.cpp
+    online/live_sort.cpp
+    online/online_api.cpp)
+  target_include_directories(ocldaq-sort SYSTEM PRIVATE
+    ${httplib_SOURCE_DIR} ${json_SOURCE_DIR}/include)
+  target_compile_options(ocldaq-sort PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+  target_link_libraries(ocldaq-sort PUBLIC ocldaq OCL::Sort)
+  add_executable(ocldaq-online online/main.cpp)
+  target_link_libraries(ocldaq-online PRIVATE ocldaq-sort)
+  install(TARGETS ocldaq-online)
+endif()
+
 # ---- Tests ----
 
 enable_testing()
 add_executable(ocldaq-tests
   tests/main.cpp
+  tests/test_event_stream.cpp
   tests/test_format.cpp
   tests/test_run.cpp
   tests/test_scope.cpp
@@ -89,12 +117,22 @@ add_executable(ocldaq-tests
 target_include_directories(ocldaq-tests PRIVATE ${doctest_SOURCE_DIR}/doctest
   ${httplib_SOURCE_DIR} ${json_SOURCE_DIR}/include)
 target_link_libraries(ocldaq-tests PRIVATE ocldaq)
-foreach(suite format run scope service settings time_sorter trace_monitor)
+foreach(suite event_stream format run scope service settings time_sorter trace_monitor)
   add_test(NAME ${suite} COMMAND ocldaq-tests --test-suite=${suite})
 endforeach()
 add_test(NAME sorting_speed COMMAND ocldaq-tests --no-skip --success
          "--test-case=the sorter is faster than the PCI bus")
 set_tests_properties(sorting_speed PROPERTIES RUN_SERIAL ON) # nothing else may disturb it
+
+if(OCLDAQ_WITH_ONLINE)
+  add_executable(ocldaq-online-tests tests/main.cpp tests/test_online.cpp)
+  target_include_directories(ocldaq-online-tests PRIVATE ${doctest_SOURCE_DIR}/doctest
+    ${httplib_SOURCE_DIR} ${json_SOURCE_DIR}/include)
+  target_compile_definitions(ocldaq-online-tests PRIVATE
+    EXAMPLE_CALIBRATION="${CMAKE_CURRENT_SOURCE_DIR}/example-calibration.yml")
+  target_link_libraries(ocldaq-online-tests PRIVATE ocldaq-sort)
+  add_test(NAME online COMMAND ocldaq-online-tests)
+endif()
 
 if(OCLDAQ_WITH_PIXIESDK)
   add_executable(ocldaq-pixie-tests tests/main.cpp tests/test_pixie_crate.cpp)
@@ -128,5 +166,5 @@ if(GO_PROGRAM)
   add_test(NAME control COMMAND ${GO_PROGRAM} test -count=1 ./...
            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/control)
   set_tests_properties(control PROPERTIES
-    ENVIRONMENT "OCLDAQ_READOUT=$<TARGET_FILE:ocldaq-readout>")
+    ENVIRONMENT "OCLDAQ_READOUT=$<TARGET_FILE:ocldaq-readout>;OCLDAQ_ONLINE=$<$<BOOL:${OCLDAQ_WITH_ONLINE}>:$<PATH:APPEND,${CMAKE_CURRENT_BINARY_DIR},ocldaq-online>>")
 endif()

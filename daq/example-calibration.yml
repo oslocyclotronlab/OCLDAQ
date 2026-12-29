@@ -1,0 +1,97 @@
+# Detectors and calibration for ocldaq-online and XIA2tree. This one fits the
+# event generator: ocldaq-readout --source generator
+setup:
+  detectors: {labr: 16, deDet: 16, eDet: 8, eGuard: 8, ppac: 0, oscarF: 0, oscarB: 0}
+  crates:
+    - crate: 0
+      slots:
+        - slot: 2
+          speed: 250
+          detectors:
+            - {channel: 0, type: labr, detectorID: 0}
+            - {channel: 1, type: labr, detectorID: 1}
+            - {channel: 2, type: labr, detectorID: 2}
+            - {channel: 3, type: labr, detectorID: 3}
+            - {channel: 4, type: labr, detectorID: 4}
+            - {channel: 5, type: labr, detectorID: 5}
+            - {channel: 6, type: labr, detectorID: 6}
+            - {channel: 7, type: labr, detectorID: 7}
+            - {channel: 8, type: labr, detectorID: 8}
+            - {channel: 9, type: labr, detectorID: 9}
+            - {channel: 10, type: labr, detectorID: 10}
+            - {channel: 11, type: labr, detectorID: 11}
+            - {channel: 12, type: labr, detectorID: 12}
+            - {channel: 13, type: labr, detectorID: 13}
+            - {channel: 14, type: labr, detectorID: 14}
+            - {channel: 15, type: labr, detectorID: 15}
+        - slot: 3
+          speed: 500
+          detectors:
+            - {channel: 0, type: deDet, detectorID: 0}
+            - {channel: 1, type: deDet, detectorID: 1}
+            - {channel: 2, type: deDet, detectorID: 2}
+            - {channel: 3, type: deDet, detectorID: 3}
+            - {channel: 4, type: deDet, detectorID: 4}
+            - {channel: 5, type: deDet, detectorID: 5}
+            - {channel: 6, type: deDet, detectorID: 6}
+            - {channel: 7, type: deDet, detectorID: 7}
+            - {channel: 8, type: deDet, detectorID: 8}
+            - {channel: 9, type: deDet, detectorID: 9}
+            - {channel: 10, type: deDet, detectorID: 10}
+            - {channel: 11, type: deDet, detectorID: 11}
+            - {channel: 12, type: deDet, detectorID: 12}
+            - {channel: 13, type: deDet, detectorID: 13}
+            - {channel: 14, type: deDet, detectorID: 14}
+            - {channel: 15, type: deDet, detectorID: 15}
+        - slot: 4
+          speed: 100
+          detectors:
+            - {channel: 0, type: eDet, detectorID: 0}
+            - {channel: 1, type: eDet, detectorID: 1}
+            - {channel: 2, type: eDet, detectorID: 2}
+            - {channel: 3, type: eDet, detectorID: 3}
+            - {channel: 4, type: eDet, detectorID: 4}
+            - {channel: 5, type: eDet, detectorID: 5}
+            - {channel: 6, type: eDet, detectorID: 6}
+            - {channel: 7, type: eDet, detectorID: 7}
+            - {channel: 8, type: eGuard, detectorID: 0}
+            - {channel: 9, type: eGuard, detectorID: 1}
+            - {channel: 10, type: eGuard, detectorID: 2}
+            - {channel: 11, type: eGuard, detectorID: 3}
+            - {channel: 12, type: eGuard, detectorID: 4}
+            - {channel: 13, type: eGuard, detectorID: 5}
+            - {channel: 14, type: eGuard, detectorID: 6}
+            - {channel: 15, type: eGuard, detectorID: 7}
+
+# One number per detector. energy [keV] = quad * E^2 + gain * E + shift, where E is
+# the energy from the module, and time_shift [ns] is added to the time.
+calibration:
+  labr:
+    quad: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    gain: [0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2]
+    shift: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    time_shift: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  deDet:
+    quad: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    gain: [0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2]
+    shift: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    time_shift: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  eDet:
+    quad: [0, 0, 0, 0, 0, 0, 0, 0]
+    gain: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    shift: [0, 0, 0, 0, 0, 0, 0, 0]
+    time_shift: [0, 0, 0, 0, 0, 0, 0, 0]
+  eGuard:
+    quad: [0, 0, 0, 0, 0, 0, 0, 0]
+    gain: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    shift: [0, 0, 0, 0, 0, 0, 0, 0]
+    time_shift: [0, 0, 0, 0, 0, 0, 0, 0]
+
+# Only used for the particle-gamma histograms. See the manual of XIA2tree.
+analysis:
+  a0: [15000, 15000, 15000, 15000, 15000, 15000, 15000, 15000]
+  a1: [-1, -1, -1, -1, -1, -1, -1, -1]
+  a2: [0, 0, 0, 0, 0, 0, 0, 0]
+  prompt: {lhs: -110, rhs: 110}
+  background: {lhs: 200, rhs: 420}
+  particle_gate: {lhs: 0, rhs: 1000}
