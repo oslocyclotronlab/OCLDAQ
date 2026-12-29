@@ -43,9 +43,12 @@ can run on another computer; tell it where the readout is with `--readout`.
 Every change of the settings is saved in the folder given with `--settings`, as a
 file that `ocldaq-readout --settings` can also use.
 
-**There is no login yet.** Both programs only accept connections from the same
-computer, unless they are given another address. To use the web interface from
-elsewhere, use an SSH tunnel: `ssh -L 32021:127.0.0.1:32021 daq-computer`.
+**There is no login**, so only use this on a closed network. The programs only
+accept connections from the same computer, unless they are given another address.
+To open the web interface from other computers on the network, start
+`ocldaq-control` with `--listen 0.0.0.0:32021`. The readout can stay as it is, if
+it runs on the same computer. From elsewhere, use an SSH tunnel:
+`ssh -L 32021:127.0.0.1:32021 daq-computer`.
 
 ### Histograms
 

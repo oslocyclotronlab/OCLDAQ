@@ -20,7 +20,7 @@
 | `readout` | C++ | The only program that touches the hardware; one per crate | Done, without hardware |
 | `storage` | C++ | Files, checksums | Not started; `readout` writes the files |
 | `online` | C++ | The sort from XIA2tree, live histograms | Done, without hardware |
-| `control` | Go | Web interface, run control, settings history, elogNG | Done, except login |
+| `control` | Go | Web interface, run control, settings history, elogNG | Done, without login |
 
 One file will say where each service runs; by default everything is on
 localhost. Data to `storage` is acknowledged, and kept on a local disk if the
@@ -222,13 +222,14 @@ From its source code and simulated modules, not yet from hardware:
 1. Readout: hardware layer, settings, files, event generator. **Done, without
    hardware.**
 2. `control` with a web page to boot, change settings, and start and stop runs.
-   **Done, without hardware.** Login is missing.
+   **Done, without hardware.** There is no login: it will only run on
+   a small closed network.
 3. Scope: ADC traces, energies, baselines, traces from list-mode data, and the tools
    of QtScope. **Done, without hardware.**
 4. `online`: receive data, sort with XIA2tree, and show histograms in the browser.
    **Done, without hardware.**
 5. Entries in elogNG. **Done**, tested with a local elogNG.
-6. Login, and `storage` on another computer.
+6. `storage` on another computer.
 7. Check at the lab next to the current system, then retire the old programs.
 
 ## Later: Rev H
