@@ -29,7 +29,7 @@
       <ul class="tree">
         {{- $path := .Path}}
         {{range .Status.Modules}}{{$start := printf "/settings/%d/" .Slot}}
-        <li><a href="{{$start}}input"{{if hasPrefix $path $start}} aria-current="page"{{end}}>Slot {{.Slot}} <span class="muted small">Rev {{.Revision}}, {{.ADCMsps}} MSPS</span></a></li>
+        <li><a href="/settings/{{.Slot}}"{{if hasPrefix $path $start}} aria-current="page"{{end}}>Slot {{.Slot}} <span class="muted small">Rev {{.Revision}}, {{.ADCMsps}} MSPS</span></a></li>
         {{- else}}<li class="muted small">&nbsp; No modules booted</li>{{end}}
         <li><a href="/history"{{if eq .Path "/history"}} aria-current="page"{{end}}>History</a></li>
       </ul>

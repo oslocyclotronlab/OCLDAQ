@@ -62,6 +62,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /run/start", a.startRun)
 	mux.HandleFunc("POST /run/stop", a.stopRun)
 	mux.HandleFunc("GET /settings", a.firstSettingsPage)
+	mux.HandleFunc("GET /settings/{slot}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, firstTab(r.PathValue("slot")), http.StatusSeeOther)
+	})
 	mux.HandleFunc("GET /settings/{slot}/{tab}", a.settingsPage)
 	mux.HandleFunc("POST /settings/{slot}/{tab}", a.changeSettings)
 	mux.HandleFunc("GET /scope", a.firstScopePage)
@@ -310,7 +313,11 @@ func (a *App) firstSettingsPage(w http.ResponseWriter, r *http.Request) {
 		a.message(w, r, http.StatusOK, "Settings", "The settings are shown when the modules have been booted.")
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/settings/%d/%s", status.Modules[0].Slot, channelTabs[0].ID), http.StatusSeeOther)
+	http.Redirect(w, r, firstTab(strconv.Itoa(status.Modules[0].Slot)), http.StatusSeeOther)
+}
+
+func firstTab(slot string) string {
+	return "/settings/" + url.PathEscape(slot) + "/" + channelTabs[0].ID
 }
 
 // loadSettings gives the data for a settings page, or answers the request and
@@ -348,6 +355,10 @@ func (a *App) renderSettings(w http.ResponseWriter, r *http.Request, code int, s
 }
 
 func (a *App) settingsPage(w http.ResponseWriter, r *http.Request) {
+	if _, found := findTab(r.PathValue("tab")); !found { // a bookmark from before the pages were changed
+		http.Redirect(w, r, firstTab(r.PathValue("slot")), http.StatusSeeOther)
+		return
+	}
 	if status, _, data, ok := a.loadSettings(w, r); ok {
 		a.renderSettings(w, r, http.StatusOK, status, data)
 	}

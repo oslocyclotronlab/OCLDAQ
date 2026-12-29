@@ -510,6 +510,41 @@ func TestScopeChangesSettings(t *testing.T) {
 	b.contains(b.get("/scope/2/all/energy/data"), `"channels":[{`)
 }
 
+func TestAllLinksWork(t *testing.T) {
+	b := start(t)
+	b.post("/boot", nil)
+	b.waitFor("ready")
+	seen := map[string]bool{"/": true}
+	for queue := []string{"/"}; len(queue) > 0; queue = queue[1:] {
+		response, err := b.client.Get(b.server.URL + queue[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Errorf("%s gives %s", queue[0], response.Status)
+		}
+		for _, m := range regexp.MustCompile(`(?:href|src)="(/[^"]*)"`).FindAllStringSubmatch(string(body), -1) {
+			// One channel and one module of the scope are enough.
+			if other := regexp.MustCompile(`^/scope/(\d+)/(\d+)/`).FindStringSubmatch(m[1]); other != nil && (other[1] != "2" || other[2] != "0") {
+				continue
+			}
+			if !seen[m[1]] {
+				seen[m[1]] = true
+				queue = append(queue, m[1])
+			}
+		}
+	}
+	for _, path := range []string{"/settings/2", "/settings/5", "/settings/2/channel", "/scope/2/0/energy", "/history"} {
+		if !seen[path] {
+			t.Errorf("there is no link to %s", path)
+		}
+	}
+	b.contains(b.get("/settings/2/input"), "TRIGGER_THRESHOLD") // an old bookmark
+	b.contains(b.get("/settings/9"), "There is no module in this slot")
+}
+
 func TestOtherWebSitesAreRefused(t *testing.T) {
 	history, _ := OpenHistory(t.TempDir())
 	app := NewApp(NewReadout("http://127.0.0.1:1"), history)
